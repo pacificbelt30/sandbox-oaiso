@@ -218,7 +218,7 @@ A worker model policy must fit within 4 KiB including its serialized JSON and la
 - Append `exec` or `app-server` and its arguments, then pass both to `ExecRequest`.
 - Connection settings use CLI `-c` overrides even when a caller ignores generated user configuration.
 - Do not log `Env`.
-- Verification targets the worker image's pinned Codex 0.163.0.
+- The worker image on unreleased `main` pins Codex 0.179.0. This version [deprecates `-c`](https://github.com/openai/codex/blob/def35dcf1e9d26e96d542cbe87d9db15d088cb6b/codex-rs/utils/cli/src/config_override.rs) and still accepts connection settings passed through this flag.
 
 - Normal launches with model restrictions disable WebSocket and request compression; unrestricted defaults are preserved.
 - The explicit helper also disables compression so the proxy can validate JSON.

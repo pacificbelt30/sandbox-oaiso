@@ -101,7 +101,15 @@ func TestCodexCLIWorkerCredentialPrivacy(t *testing.T) {
 			if err := store.Create(context.Background(), "privacy", credentialstore.Credentials{OpenAIOAuth: credentials}); err != nil {
 				t.Fatal(err)
 			}
-			config := Config{CredentialStore: store, ProfileName: "privacy", AdminSecret: strings.Repeat("a", 32), AdminListenAddr: "127.0.0.1:0"}
+			// Capture verbose logs for the privacy checks before starting any listeners.
+			logfile, err := os.Create(filepath.Join(root, "proxy.log"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			stdout := os.Stdout
+			os.Stdout = logfile
+			defer func() { os.Stdout = stdout; _ = logfile.Close() }()
+			config := Config{CredentialStore: store, ProfileName: "privacy", AdminSecret: strings.Repeat("a", 32), AdminListenAddr: "127.0.0.1:0", Verbose: true}
 			p, err := NewProxy(config)
 			if err != nil {
 				t.Fatal(err)
@@ -115,14 +123,6 @@ func TestCodexCLIWorkerCredentialPrivacy(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			// Capture verbose proxy logs too, so response/file checks include them.
-			logfile, err := os.Create(filepath.Join(root, "proxy.log"))
-			if err != nil {
-				t.Fatal(err)
-			}
-			stdout := os.Stdout
-			os.Stdout, p.cfg.Verbose = logfile, true
-			defer func() { os.Stdout = stdout; _ = logfile.Close() }()
 			source, err := os.ReadFile("../../docker/sandbox/entrypoint.sh")
 			if err != nil {
 				t.Fatal(err)

@@ -21,15 +21,17 @@ oaiso run --image my-codex:v1
 | `--template`, `-T` | Template name, or `list` |
 | `--print-entrypoint` | Print embedded entrypoint.sh and exit without building |
 
-- The built-in worker pins Codex CLI with `CODEX_CLI_VERSION` in its Dockerfile.
-- To test another exact version, build a separate OCI image in the worker's containerd namespace:
+- The built-in worker on unreleased `main` pins `CODEX_CLI_VERSION=0.179.0` in its Dockerfile. Existing images keep their installed version.
+- After [initial setup](../guides/first-run.md), run these commands as a regular user from the project root on the execution host. They build the built-in `plain` template under a separate tag and check the version inside the VM.
 
 ```bash
-CODEX_DOCK_CODEX_VERSION=0.163.0 oaiso build --template plain --tag codex-dock:codex-0.163.0
-oaiso image check codex-dock:codex-0.163.0 --agent codex
-oaiso run --image codex-dock:codex-0.163.0 --agent codex
+CODEX_DOCK_CODEX_VERSION=0.179.0 oaiso build --template plain --tag codex-dock:codex-0.179.0
+oaiso image check codex-dock:codex-0.179.0 --agent codex
+oaiso run --image codex-dock:codex-0.179.0 --exec 'codex --version'
 ```
 
+- Since v0.0.2, you can set `CODEX_DOCK_CODEX_VERSION` for a single build. A user-defined `plain` template takes precedence over the built-in Dockerfile.
+- The startup check succeeds when the last command prints `codex-cli 0.179.0` and exits with status 0.
 - `--template` and `-f` are mutually exclusive.
 - Missing images are built from the corresponding template or default Dockerfile.
 - Build arbitrary custom tags explicitly before using them.

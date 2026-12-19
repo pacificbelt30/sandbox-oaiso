@@ -47,9 +47,12 @@ server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Fixture)
 threading.Thread(target=server.serve_forever, daemon=True).start()
 base = "http://127.0.0.1:%d" % server.server_port
 resume = os.environ.get("OAISO_PROBE_CODEX_RESUME") == "1"
-agents = [("codex", "0.163.0")] if resume else [("codex", "0.163.0"), ("claude", "2.1.306")]
+agents = [("codex", "codex-cli 0.179.0")]
+if not resume:
+    agents.append(("claude", "2.1.306 (Claude Code)"))
 for agent, expected in agents:
-    assert expected in subprocess.check_output([agent, "--version"], text=True)
+    version = subprocess.check_output([agent, "--version"], text=True).strip()
+    assert version == expected, (expected, version)
     with tempfile.TemporaryDirectory(prefix="agent-ui-", dir=os.environ["HOME"]) as directory:
         home = pathlib.Path(directory)
         environment = {key: value for key, value in os.environ.items()
@@ -170,13 +173,16 @@ for agent, expected in agents:
             # Ctrl-C handler. Separate presses avoid key-repeat aggregation.
             exit_deadline = time.monotonic() + 8
             while process.poll() is None and time.monotonic() < exit_deadline:
-                os.write(master, bytes([3]))
+                # Once the UI restores signal handling, another Ctrl-C would
+                # interrupt the launcher while it waits for the CLI to exit.
+                if not (termios.tcgetattr(slave)[3] & termios.ISIG):
+                    os.write(master, bytes([3]))
                 drain(.4)
             assert process.poll() is not None, "agent did not exit through Ctrl-C"
             assert process.returncode in (0, 130), process.returncode
             assert termios.tcgetattr(slave) == before, "agent left raw terminal flags behind"
             assert b"sk-ui-fixture-never-valid" not in output, "credential displayed"
-            print("PASS: fixed %s %s interactive ANSI UI, Japanese paste, Esc, resize, Ctrl-C exit, terminal restoration" % (agent, expected), flush=True)
+            print("PASS: fixed %s interactive ANSI UI, Japanese paste, Esc, resize, Ctrl-C exit, terminal restoration" % expected, flush=True)
             if resume:
                 print("PASS: actual Codex resume --last --include-non-interactive displayed the saved exec fixture history after VM restart", flush=True)
         except BaseException:

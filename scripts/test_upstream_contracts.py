@@ -330,6 +330,19 @@ class CompactBaselineTests(unittest.TestCase):
                 fetch.assert_not_called()
                 self.assertEqual(CHECK.compare(self.manifest, restored, self.full)["status"], "error")
 
+    def test_codex_schema_must_come_from_the_same_cli_as_help(self):
+        self.manifest["sources"].append({"id": "codex-app-server", "kind": "codex-schema",
+                                         "binary": "codex", "files": ["InitializeParams.json"]})
+        self.full["manifest_sha256"] = CHECK.digest(self.manifest)
+        schema = {"kind": "codex-schema", "version": self.full["sources"]["cli"]["version"],
+                  "data": {"InitializeParams.json": bundle({"type": "object"})}}
+        self.full["sources"]["codex-app-server"] = schema
+        lock = CHECK.compact_snapshot(self.manifest, self.full)
+        for version in ("fixture 2", ""):
+            with self.subTest(version=version), self.assertRaisesRegex(ValueError, "version"):
+                lock["sources"]["codex-app-server"]["version"] = version
+                CHECK.validate_lock(self.manifest, lock)
+
     def test_embedded_cli_tampering_and_manifest_change_are_rejected(self):
         invalid = copy.deepcopy(self.lock)
         invalid["sources"]["cli"]["data"]["root"]["--config"] = "changed"

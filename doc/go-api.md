@@ -223,7 +223,7 @@ func main() {
 - `Argv` に `exec` や `app-server` と引数を追加し、`ExecRequest` に渡してください。
 - 生成済みユーザー設定を読まない呼び出し元でも、接続設定はCLIの `-c` で渡されます。
 - `Env` はログに出さないでください。
-- 組み込みワーカーのCodex 0.163.0を検証対象にしています。
+- 未リリース（main）の組み込みワーカーはCodex 0.179.0を使います。この版では [`-c` が非推奨](https://github.com/openai/codex/blob/def35dcf1e9d26e96d542cbe87d9db15d088cb6b/codex-rs/utils/cli/src/config_override.rs)ですが、引き続き接続設定を上書きできます。
 
 - モデル制限付きの通常起動はWebSocketとリクエスト圧縮を無効化します。
 - 制限なしの既定起動は従来どおりです。

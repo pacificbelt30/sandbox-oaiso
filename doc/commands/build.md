@@ -21,17 +21,17 @@ oaiso run --image my-codex:v1
 | `--template`, `-T` | テンプレート名。`list` で一覧表示 |
 | `--print-entrypoint` | 組み込みentrypoint.shを出力し、ビルドせず終了 |
 
-- 組み込みワーカーのCodex CLIはDockerfile内の `CODEX_CLI_VERSION` に固定しています。
-- 別の版を試す場合は、そのビルドだけ `CODEX_DOCK_CODEX_VERSION` を指定します。
+- 未リリース（main）の組み込みワーカーは、Dockerfileで `CODEX_CLI_VERSION=0.179.0` に固定しています。既存のイメージは自動で更新されません。
+- [初回設定](../guides/first-run.md)を済ませた実行ホストで、通常ユーザーとしてプロジェクトのルートから実行します。組み込みの `plain` テンプレートを使い、別タグにビルドしてVM内の版を確認します。
 
 ```bash
-CODEX_DOCK_CODEX_VERSION=0.163.0 oaiso build --template plain --tag codex-dock:codex-0.163.0
-oaiso image check codex-dock:codex-0.163.0 --agent codex
-oaiso run --image codex-dock:codex-0.163.0 --agent codex
+CODEX_DOCK_CODEX_VERSION=0.179.0 oaiso build --template plain --tag codex-dock:codex-0.179.0
+oaiso image check codex-dock:codex-0.179.0 --agent codex
+oaiso run --image codex-dock:codex-0.179.0 --exec 'codex --version'
 ```
 
-- BuildKitで作成したOCIイメージはワーカーと同じ専用containerd namespaceに取り込まれます。
-- 候補タグを使って試せるため、現在使っているイメージはそのまま残せます。
+- v0.0.2以降では `CODEX_DOCK_CODEX_VERSION` でビルドごとに版を指定できます。利用者が `plain` を上書きしている場合は、そのDockerfileが優先されます。
+- 最後に `codex-cli 0.179.0` が表示され、終了コードが0なら起動確認は完了です。
 
 - `--template` と `-f` は同時に指定できません。
 - `run` 時にイメージがない場合は、対応するテンプレートまたは既定Dockerfileから自動ビルドします。

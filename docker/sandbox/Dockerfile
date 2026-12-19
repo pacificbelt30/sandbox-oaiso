@@ -21,7 +21,7 @@ RUN --mount=type=secret,id=proxy_ca \
 #   - @openai/codex          → `oaiso run --agent codex`
 #   - @anthropic-ai/claude-code → `oaiso run --agent claude`
 # Both are installed so a single sandbox image can run either agent.
-ARG CODEX_CLI_VERSION=0.163.0
+ARG CODEX_CLI_VERSION=0.179.0
 ARG CLAUDE_CLI_VERSION=2.1.306
 LABEL org.codex-dock.codex-cli-version="${CODEX_CLI_VERSION}"
 LABEL org.codex-dock.claude-cli-version="${CLAUDE_CLI_VERSION}"

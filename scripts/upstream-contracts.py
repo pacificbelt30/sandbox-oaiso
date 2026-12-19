@@ -370,6 +370,7 @@ def validate_lock(manifest, lock):
         raise ValueError("source lock schema, policy or capture status is invalid")
     if set(lock.get("sources", {})) != {source["id"] for source in manifest["sources"]}:
         raise ValueError("source lock coverage does not match manifest")
+    cli_versions = {}
     for spec in manifest["sources"]:
         entry = lock["sources"][spec["id"]]
         if entry.get("kind") != spec["kind"]:
@@ -378,6 +379,9 @@ def validate_lock(manifest, lock):
             raise ValueError("missing contract digest: " + spec["id"])
         if spec["kind"] in ("cli", "codex-schema"):
             validate_source(spec, entry)
+            version = entry.get("version")
+            if not version or cli_versions.setdefault(spec["binary"], version) != version:
+                raise ValueError("missing or inconsistent CLI version: " + spec["id"])
             if digest(entry["data"]) != entry["contract_sha256"]:
                 raise ValueError("embedded CLI contract digest mismatch: " + spec["id"])
             # Required flags are a product contract even for a self-comparison.

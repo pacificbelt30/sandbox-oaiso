@@ -104,7 +104,7 @@ cd /path/to/your-project
 | Codex | `oaiso codex --version` | `oaiso codex` |
 | Claude Code | `oaiso claude --version` | `oaiso claude` |
 
-- The startup check ends with `codex-cli 0.163.0` or `2.1.306 (Claude Code)` and exit code 0.
+- The startup check prints the CLI version and exits with status 0. The [built-in image](../commands/build.md) on unreleased `main` reports `codex-cli 0.179.0` or `2.1.306 (Claude Code)`.
 - Replace the example path. The current directory is shared with the VM.
 - General Git/npm/pip traffic is denied by default; [allow required destinations](networking.md).
 - [Daily operations](../../operations.md).

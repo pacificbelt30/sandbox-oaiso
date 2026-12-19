@@ -587,7 +587,7 @@ for line in ['CONNECT sub.example.com:443 HTTP/1.1', 'GET http://sub.example.com
 				}
 				var version bytes.Buffer
 				code, err = c.Exec(ctx, w.ID, ExecRequest{Argv: []string{"codex", "--version"}, Stdout: &version})
-				if err != nil || code != 0 || strings.TrimSpace(version.String()) != "codex-cli 0.163.0" {
+				if err != nil || code != 0 || strings.TrimSpace(version.String()) != "codex-cli 0.179.0" {
 					t.Fatalf("pinned CLI: %q %v", version.String(), err)
 				}
 				command, err := c.CodexHTTPCommand(ctx, w.ID)

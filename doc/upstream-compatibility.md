@@ -28,7 +28,8 @@
 - GitHubの追跡ブランチは取得時にcommit SHAへ解決し、同じリポジトリ・refでは同一commitを使います。
 - スナップショットには取得時刻・固定URL・元成果物のSHA256・CLI版を記録します。
 - CLI版と上流ブランチの観測時点は別です。
-- 初期基準のCLIはworker imageに合わせたCodex 0.163.0／Claude Code 2.1.306です。
+- 未リリース（main）の基準と組み込みワーカーは、Codex 0.179.0／Claude Code 2.1.306を使います。
+- 今回のCodex設定・認証の基準は[0.179.0のソース](https://github.com/openai/codex/tree/def35dcf1e9d26e96d542cbe87d9db15d088cb6b)に合わせています。定期検査では引き続き上流の `main` を追跡します。
 - 基準の登録は、上流ソース全体の正しさや実サービスとの互換性を保証しません。
 
 ### 基準ファイルの保存形式
@@ -86,7 +87,7 @@ make contracts-check
 
 ```bash
 npm install --prefix .kata-verification/contracts-tools --ignore-scripts --no-audit --no-fund \
-  @openai/codex@0.163.0 @anthropic-ai/claude-code@2.1.306
+  @openai/codex@0.179.0 @anthropic-ai/claude-code@2.1.306
 claude_installer=.kata-verification/contracts-tools/node_modules/@anthropic-ai/claude-code/install.cjs
 if [ -f "$claude_installer" ]; then node "$claude_installer"; fi
 uv run --no-project --no-config --managed-python --python 3.12 \
@@ -115,7 +116,7 @@ uv run --no-project --no-config --managed-python --python 3.12 \
 
 - 通常のCIではネットワークを使わず、ルールの単体試験と、lockのURL・ハッシュ形式・内包するCLI契約・manifest・worker DockerfileのCLI固定版との整合性を確認します。
 - このオフライン確認は公開成果物の再取得・内容検証までは行いません。
-- 固定CLI版だけを変更して基準を更新し忘れた場合は失敗します。
+- 固定CLI版と基準が異なる場合や、Codexのヘルプとapp-serverスキーマを異なる版から生成した場合は失敗します。
 
 - `Upstream static contracts`ワークフローは毎日および手動実行で、最新CLIと追跡元を取得します。
 - 手動実行ではCLI候補版も指定できます。

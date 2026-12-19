@@ -271,11 +271,15 @@ func TestKataAcceptance(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// A rejected create must not consume a VM slot in later CLI tests.
+	var failed container.CreateResponse
+	t.Cleanup(func() { _ = guard.Release(context.Background(), failedAllocation, failed.ID) })
 	failedName := prefix + "-failed-start"
 	failedNet, err := c.NetworkCreate(ctx, "dock-net-w-"+failedName, dockernetwork.CreateOptions{Driver: "bridge", Internal: true, Options: map[string]string{"com.docker.network.bridge.gateway_mode_ipv4": "isolated"}, Labels: map[string]string{"codex-dock.managed": "true", "codex-dock.isolation": "kata"}})
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() { _ = c.NetworkRemove(context.Background(), failedNet.ID) })
 	failedHost := buildHostConfig(nil, "dock-net-w-"+failedName)
 	failedHost.Runtime = DefaultKataRuntime
 	failedHost.CgroupParent = failedParent
@@ -283,14 +287,12 @@ func TestKataAcceptance(t *testing.T) {
 	failedHost.MemorySwap = kataguard.GuestMemory
 	failedHost.NanoCPUs = 1_000_000_000
 	failedHost.DNS = []string{"127.0.0.1"}
-	failed, err := c.ContainerCreate(ctx, &container.Config{Image: workerImage, User: "1000:1000", Entrypoint: []string{"/nonexistent-codex-dock-test-entrypoint"}, Labels: map[string]string{labelManaged: "true", labelIsolation: RuntimeKata, labelRuntime: DefaultKataRuntime, labelAllocation: failedAllocation, labelProfile: guard.Stamp()}}, failedHost, nil, nil, failedName)
+	failed, err = c.ContainerCreate(ctx, &container.Config{Image: workerImage, User: "1000:1000", Entrypoint: []string{"/nonexistent-codex-dock-test-entrypoint"}, Labels: map[string]string{labelManaged: "true", labelIsolation: RuntimeKata, labelRuntime: DefaultKataRuntime, labelAllocation: failedAllocation, labelProfile: guard.Stamp()}}, failedHost, nil, nil, failedName)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
 		_ = c.ContainerRemove(context.Background(), failed.ID, container.RemoveOptions{Force: true})
-		_ = guard.Release(context.Background(), failedAllocation, failed.ID)
-		_ = c.NetworkRemove(context.Background(), failedNet.ID)
 	})
 	if err = c.ContainerStart(ctx, failed.ID, container.StartOptions{}); err == nil {
 		t.Fatal("invalid entrypoint unexpectedly started")

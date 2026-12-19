@@ -6,8 +6,8 @@ import (
 	"strings"
 )
 
-// workerIDToken is CLI-readable metadata, never an issuer credential. Codex
-// 0.163.0 requires a three-part JWT in auth.json but only decodes its payload.
+// workerIDToken is CLI-readable metadata, never an issuer credential. The pinned
+// Codex CLI requires a three-part JWT in auth.json but only decodes its payload.
 // Build a fresh unsigned envelope with an invalid signature, copying neither
 // the issuer's header/signature nor arbitrary claims (including email/user IDs).
 // The proxy, not these claims, authenticates upstream requests.

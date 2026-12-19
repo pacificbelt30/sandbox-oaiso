@@ -51,8 +51,8 @@ def inside(agent):
     assert 'default_image' not in config, 'test silently changed the default image'
     run(['init', '--agent', agent], agent + '-init', evidence, secret, cwd=project)
     output = run([agent, '--version'], agent + '-agent-version', evidence, secret, cwd=project, timeout=120)
-    expected = 'codex-cli 0.163.0' if agent == 'codex' else '2.1.306'
-    assert expected in output.decode(), 'fixed agent did not start in the VM'
+    expected = 'codex-cli 0.179.0' if agent == 'codex' else '2.1.306 (Claude Code)'
+    assert expected in output.decode().splitlines(), 'fixed agent did not start in the VM'
     terminal = 'first-use-terminal-' + agent
     try:
         program = "python3 -c \"print('terminal-input-ready',flush=True);assert input()=='fixture-input';print('terminal-input-ok',flush=True)\""

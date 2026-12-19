@@ -25,7 +25,8 @@
 - Floating GitHub refs are resolved to commit SHAs once per repository/ref per capture.
 - Snapshots record immutable source URLs, original artifact hashes, capture time and actual CLI versions.
 - Tracked branch observations and CLI releases are separate.
-- The initial CLI baseline matches the worker image: Codex 0.163.0 and Claude Code 2.1.306.
+- The baseline and built-in worker on unreleased `main` use Codex 0.179.0 and Claude Code 2.1.306.
+- The Codex configuration and authentication baseline uses the [0.179.0 release source](https://github.com/openai/codex/tree/def35dcf1e9d26e96d542cbe87d9db15d088cb6b). Scheduled checks continue to track upstream `main`.
 - Recording a baseline does not certify upstream source correctness or live compatibility.
 
 ### Baseline storage
@@ -81,7 +82,7 @@ make contracts-check
 
 ```bash
 npm install --prefix .kata-verification/contracts-tools --ignore-scripts --no-audit --no-fund \
-  @openai/codex@0.163.0 @anthropic-ai/claude-code@2.1.306
+  @openai/codex@0.179.0 @anthropic-ai/claude-code@2.1.306
 claude_installer=.kata-verification/contracts-tools/node_modules/@anthropic-ai/claude-code/install.cjs
 if [ -f "$claude_installer" ]; then node "$claude_installer"; fi
 uv run --no-project --no-config --managed-python --python 3.12 \
@@ -109,7 +110,7 @@ uv run --no-project --no-config --managed-python --python 3.12 \
 
 - Normal CI runs offline rule tests and validates lock URLs, hash formats, embedded CLI contracts, the manifest and worker Dockerfile CLI pins.
 - This offline check does not download or verify public artifact contents.
-- Changing a worker CLI pin without updating its baseline fails validation.
+- Validation fails if the worker pins differ from the baseline or if the Codex help and app-server schemas come from different CLI versions.
 
 - The read-only `Upstream static contracts` workflow runs daily or manually against latest upstream declarations and candidate CLIs.
 - Manual runs accept CLI version selectors.

@@ -1,5 +1,22 @@
 # テストと動作確認
 
+## Codex CLI 0.179.0への更新（2026-12-19）
+
+**未リリース（main）** の組み込みワーカーで、Codex CLIを0.163.0から[0.179.0](https://github.com/openai/codex/releases/tag/rust-v0.179.0)に更新しました。Claude Codeは2.1.306のままです。既存イメージを残して試す手順は[イメージの作成](commands/build.md)を参照してください。
+
+| 範囲 | 確認結果 |
+|---|---|
+| [上流仕様](upstream-compatibility.md) | Codexの要確認14件を調査。CLIのヘルプ、app-serverスキーマ、設定、OAuthの保存・更新を同じリリースにそろえ、再比較の差分は0件。他の9項目の基準は維持 |
+| 回帰試験 | Goのrace付きテスト48パッケージ、vet、lint、fuzz 8対象、Python 107件が成功 |
+| CLIと認証 | 公式CLIで初回読み込みと、`last_refresh` が古い場合のOAuth更新を確認。ホスト側のトークンがCLIの出力・保存ファイル・ログに出ないことを検査。試験用ログ設定のデータ競合を修正し、race付きで5回成功 |
+| 実Kata | 標準18スイートと相互TLSが成功。子ケースを含む40件で失敗・スキップなし。ツール実行、VM再起動後の会話再開、永続DBと一時HOMEでの日本語入力・端末設定の復元、接続の失効を確認 |
+| 初回利用と公開Go API | 実キーリングと新規ビルドで両CLIを起動し、別タグでも版を確認。公開APIの17ケースが成功。空の `CODEX_HOME` から非推奨の `-c` で接続設定を渡す `codex-http` と、組み込み例でHTTP/SSEの最終応答を確認 |
+
+- Ubuntu 26.04の使い捨てノード、Kata 4.3.0／Dragonball、固定資産のキャッシュを使用。初回ビルドは外部の配布元に接続しました。認証と応答には架空の資格情報とローカルの試験サーバーを使い、外部AIへのログイン・推論は行っていません。
+- 対話試験では、端末が通常モードに戻った後の追加の Ctrl-C がCLIの終了処理に割り込みました。`ISIG` が有効に戻ったら試験側からの Ctrl-C を止め、終了コードと端末設定の検査は維持しました。
+- 空き容量に合わせて試験用XFSを16 GiBにした初回の受入では、同時起動の容量予約が不足しました。作成の途中で失敗しても空のVM予約とネットワークを解放するよう試験を修正し、同じ条件で残留がないことを確認しました。再試験では26 GiBを確保し、製品の予約量を維持しました。
+- 定期検査と同じ追跡先には、リリース後のCodexの認証保存処理、OpenAIの `POST /moderations` の応答、SDKなどに差分があり、判定は `hold` です。これらは今回の基準に含めていません。証跡は `.kata-verification/codex-0179-20261219-BWA63y/` にあります。
+
 ## WSL向け事前確認と導入手順（2026-11-14）
 
 対象：**v0.0.9収録前のmain**。WSLでは計画時にも専用XFSを検査し、root実行時にKVM API 12で空のVMを作成・解放します。モジュール不足にはWSLの確認先を表示し、setupの自動読込・次回起動用設定に`tun`を追加しました。固定Dragonballの[TAP実装](https://github.com/kata-containers/kata-containers/blob/4.3.0/src/dragonball/crates/dbs_utils/src/net/tap.rs)は`/dev/net/tun`を使用します。
@@ -844,11 +861,12 @@ gofmt -l cmd internal pkg
 - 2026-10-22の修正では、初回`/token`とOAuth更新から実ID tokenが返る経路を、架空資格情報による回帰試験で再現してから閉じました。
 - 通常のGo試験で、実access/refresh/ID tokenの非返却、任意のclaim・追加フィールド・エラー本文・通信エラーからの漏出防止、ホストでの実トークン更新、既知の更新エラー分類を確認します。
 
-- 固定Codex 0.163.0を指定する追加試験も用意しています。
+- 未リリース（main）では、固定版のCodex 0.179.0を使う追加試験も用意しています。
+- [上流仕様の検査手順](upstream-compatibility.md#ローカルで実行する)でCLIを配置し、通常ユーザーでリポジトリのルートから実行します。
 - `--version`で固定版を照合し、実際のworker entrypointとProxy listenerを使って、初回ログイン読み込みと、古い`last_refresh`によるCLI自身の更新からHTTP/SSE最終応答までを確認します。
 
 ```bash
-CXD_TEST_CODEX_BINARY=/path/to/codex-0.163.0 \
+CXD_TEST_CODEX_BINARY="$PWD/.kata-verification/contracts-tools/node_modules/.bin/codex" \
   go test ./internal/authproxy -run '^TestCodexCLIWorkerCredentialPrivacy$' -count=1 -v
 ```
 
@@ -1113,8 +1131,9 @@ CODEX_DOCK_DISPOSABLE_SETUP=1 uv run --no-project --no-config --managed-python -
 | OAuth障害 | 保存失敗・版競合での失効 |
 | OAuth正常更新 | Proxy再起動後に保存済み世代を再取得 |
 | トークンの再開 | 古いtoken拒否。停止・再起動での再有効化 |
-
-追加で、固定Codex 0.163.0を生成設定なしの明示HTTP/SSEで呼ぶ `codex-http`、容量超過時のENOSPC・所有者・exec/noexec・node再起動時の保持・VM停止時の消去を調べる `temporary-storage`、[公開APIの組み込み例](go-api.md#実行できる組み込み例)を実際にビルドして実行する `embedding-example` を含みます。
+| CodexのHTTP/SSE | `codex-http` で固定版のCodex 0.179.0を空の `CODEX_HOME` から呼び、接続設定を明示して応答を確認 |
+| 一時領域 | `temporary-storage` で容量超過時のENOSPC、所有者、exec/noexec、node再起動時の保持、VM停止時の消去を確認 |
+| 組み込み例 | `embedding-example` で[公開APIの組み込み例](go-api.md#実行できる組み込み例)をビルドして実行 |
 
 - 絞り込みは `uv run --no-project --no-config --managed-python --python 3.12 python scripts/verify-go-api.py --binary ./oaiso --version <nodeと同じ版> --run '^TestKataAPIIntegration/temporary-storage$'` のように指定します。
 - 対象が0件、skipだけ、または途中失敗の場合は検証成功にしません。

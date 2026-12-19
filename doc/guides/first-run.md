@@ -111,7 +111,7 @@ cd /path/to/your-project
 | Codex | `oaiso codex --version` | `oaiso codex` |
 | Claude Code | `oaiso claude --version` | `oaiso claude` |
 
-- 起動確認では、出力の末尾に`codex-cli 0.163.0`または`2.1.306 (Claude Code)`が表示され、終了コード0になることを確認します。
+- 起動確認では、出力の末尾にCLIの版が表示され、終了コードが0になることを確認します。未リリース（main）の[組み込みイメージ](../commands/build.md)では `codex-cli 0.179.0` または `2.1.306 (Claude Code)` です。
 - `/path/to/your-project`は実際の作業先へ置換。現在のディレクトリをVMへ共有します。
 - Git・npm・pipへの一般通信は既定拒否。[必要な宛先を許可](networking.md)してください。
 - 終了後のVM管理：[日常の操作](../operations.md)。
