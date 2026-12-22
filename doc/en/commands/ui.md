@@ -49,6 +49,7 @@ The `C`, `X`, `/`, `O`, and `V` instance actions are available in v0.0.6 and lat
 | `O` | Cycle name, status, age, branch, and policy ordering |
 | `V` | Show lifecycle and metadata changes observed while the TUI is open |
 | `N` | [Create a sandbox](../guides/sandbox-ui.md) (v0.0.8) |
+| `Y` | Manage the host connection, paired devices and shared VMs in [Remote Control](../guides/remote-control.md#use-the-dashboard). Opening the panel leaves the controller stopped if inactive (experimental, unreleased main). |
 | Uppercase `J` | [Background jobs](../guides/sandbox-ui.md#manage-background-jobs): start, follow output and stop a selected job (v0.0.8) |
 | `W` | [Compare current HEAD or launch and recover artifacts](../guides/sandbox-ui.md#compare-with-launch-and-review-individual-files) (v0.0.8) |
 | `L` | [CPU, memory and stop evidence](../guides/sandbox-ui.md#cpu-memory-and-stop-evidence), lifetime, quota and selected-VM supervision (v0.0.8) |

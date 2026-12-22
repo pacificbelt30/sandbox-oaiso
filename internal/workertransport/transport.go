@@ -18,7 +18,8 @@ import (
 	"time"
 )
 
-const LocalURL = "http://127.0.0.1:18083"
+const LocalAddr = "127.0.0.1:18083"
+const LocalURL = "http://" + LocalAddr
 const ServerName = "oaiso-auth-proxy"
 const ConfigPath = "/run/codex-dock-control/transport.json"
 const MaxTTL = 3600

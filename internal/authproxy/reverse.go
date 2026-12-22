@@ -95,6 +95,20 @@ func (p *Proxy) reverseProxy(w http.ResponseWriter, r *http.Request, stripPrefix
 		copy := *client
 		copy.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 		client = &copy
+	} else if stripPrefix != "/anthropic" {
+		// A redirect must not turn an ordinary worker request into a call
+		// to a host-only endpoint with injected ChatGPT credentials.
+		copy := *client
+		copy.CheckRedirect = func(next *http.Request, via []*http.Request) error {
+			if reservedControlPath(next.URL.Path) || len(via) >= 10 {
+				return http.ErrUseLastResponse
+			}
+			if check := p.httpClient.CheckRedirect; check != nil {
+				return check(next, via)
+			}
+			return nil
+		}
+		client = &copy
 	}
 	resp, err := client.Do(req)
 	if err != nil {

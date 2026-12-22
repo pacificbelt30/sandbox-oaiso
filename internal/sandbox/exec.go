@@ -23,6 +23,7 @@ func (m *Manager) Exec(ctx context.Context, name string, argv []string, stdin io
 }
 
 type ExecOptions struct {
+	expectedID     string
 	OnStart        func(string)
 	Argv           []string
 	Stdin          io.Reader
@@ -50,6 +51,9 @@ func (m *Manager) ExecWithOptions(ctx context.Context, name string, opts ExecOpt
 	id, err := m.verifyExecWorker(ctx, name)
 	if err != nil {
 		return 0, err
+	}
+	if opts.expectedID != "" && id != opts.expectedID {
+		return 0, fmt.Errorf("worker changed before exec")
 	}
 	launchtiming.Next(ctx, "exec_create")
 	created, err := m.cli.ContainerExecCreate(ctx, id, container.ExecOptions{Cmd: argv, AttachStdin: stdin != nil, AttachStdout: true, AttachStderr: true, WorkingDir: opts.WorkingDir, Env: opts.Env, Tty: opts.TTY})

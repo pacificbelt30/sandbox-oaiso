@@ -53,6 +53,16 @@ func (b *Backend) protectAuthorityShares(ctx context.Context) error {
 }
 
 func usageMountPaths(r *record) []string {
+	if r.Config.Labels[workerpolicy.RemoteLabel] != "" {
+		// The IPC directory is an immediate child of the reserved root.
+		// Also protect its siblings (operator socket, journal, history)
+		// from shares submitted by other clients under the lifecycle lock.
+		for _, m := range r.Host.Mounts {
+			if m.Target == workerpolicy.RemoteIPC && m.Type == mount.TypeBind {
+				return []string{filepath.Dir(m.Source)}
+			}
+		}
+	}
 	if r.Config.Labels["io.codex-dock.proxy-layout"] == "" {
 		return nil
 	}

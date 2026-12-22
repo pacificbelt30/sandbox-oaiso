@@ -32,6 +32,10 @@
 | POST | `/admin/restore` | 保存済みplaceholderの復元 |
 | POST | `/admin/revoke` | トークン失効 |
 | GET | `/admin/mode` | 認証モードと対応能力 |
+| POST / DELETE | `/admin/remote-control` | [Remote Control](../guides/remote-control.md)のホスト接続を開始・失効（未リリース、実験版） |
+| GET / POST / DELETE / WS | `/admin/remote-control/*` | 接続中のホスト専用。登録・更新・ペアリング・端末管理・中継・VMの失効監視などに限定 |
+
+- Remote Controlには独立した管理用リスナー、32バイト以上の管理secret、ChatGPT OAuthが必要です。新しいホスト接続を発行すると以前の接続は失効します。ワーカーの `/chatgpt/wham/remote/*` への要求は401で拒否します。
 
 - 独立profileでは、管理用 `/admin/mode` の `independent_profile` がtrueで、`X-Cxd-Auth-Profile` と `X-Cxd-Connection-Version` ヘッダーに名前と接続世代を返します。
 - `case_proxy` は外部ケース用であり、ローカルprofileではfalseです。

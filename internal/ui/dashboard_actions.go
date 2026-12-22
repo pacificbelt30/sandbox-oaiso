@@ -1,12 +1,13 @@
 package ui
 
 import (
-	"fmt"
+	"slices"
+	"time"
+	"unicode"
+
 	"github.com/gdamore/tcell/v2"
 	"github.com/pacificbelt30/codex-dock/internal/sandbox"
 	"github.com/rivo/tview"
-	"time"
-	"unicode"
 )
 
 type dashboardAction struct {
@@ -37,6 +38,9 @@ func dashboardActions(worker *sandbox.Worker, tasks bool) []dashboardAction {
 		}
 		items = append(items, runeAction("Delete sandbox…", "D · asks for confirmation", 'd', true))
 	}
+	// A 24×10 terminal shows three actions. Keep New and the selected VM's
+	// primary action in place and make Remote Control visible without scrolling.
+	items = slices.Insert(items, min(2, len(items)), runeAction("Remote Control", "Y · connect a phone and share selected VMs", 'y', false))
 	items = append(items, runeAction("Managed workspaces", "M · reservations, reuse and deletion", 'm', false), runeAction("Recovery points", "Z · inspect and restore as new VM", 'z', false))
 	items = append(items, runeAction("Filter instances", "/ · name, status, branch or other fields", '/', false), runeAction("Change sort order", "O · cycle ordering", 'o', false), runeAction("Recent activity", "V · lifecycle changes", 'v', false))
 	if tasks {
@@ -47,11 +51,11 @@ func dashboardActions(worker *sandbox.Worker, tasks bool) []dashboardAction {
 
 func dashboardActionMenu(worker *sandbox.Worker, tasks bool, currentID func() string, activate func(*tcell.EventKey), stale, cancel func()) *tview.List {
 	list := tview.NewList().ShowSecondaryText(true)
-	title := " Actions · ↑↓ choose · Enter select · Esc back "
+	title := " Actions "
 	id := ""
 	if worker != nil {
 		id = worker.ID
-		title = fmt.Sprintf(" Actions · %s · Esc back ", tview.Escape(worker.Name))
+		title = " Actions · " + tview.Escape(worker.Name) + " "
 	}
 	list.SetBorder(true).SetTitle(title)
 	for _, item := range dashboardActions(worker, tasks) {
@@ -77,7 +81,32 @@ func dashboardActionMenu(worker *sandbox.Worker, tasks bool, currentID func() st
 }
 
 func dashboardMenuPage(menu *tview.List) *tview.Flex {
-	return tview.NewFlex().SetDirection(tview.FlexRow).AddItem(menu, 0, 1, true).AddItem(tview.NewTextView().SetText("↑↓ choose · Enter open\nEsc back"), 2, 0, false)
+	title := menu.GetTitle()
+	labels := make([]string, menu.GetItemCount())
+	hintWidth := 0
+	for i := range labels {
+		label, hint := menu.GetItemText(i)
+		labels[i] = label
+		hintWidth = max(hintWidth, tview.TaggedStringWidth(hint))
+	}
+	body := tview.NewFlex().SetDirection(tview.FlexRow).AddItem(menu, 0, 1, true).AddItem(tview.NewTextView().SetText("↑↓ choose · Enter open\nEsc back"), 2, 0, false)
+	lastWidth := 0
+	body.SetDrawFunc(func(_ tcell.Screen, x, y, w, h int) (int, int, int, int) {
+		if w != lastWidth {
+			lastWidth = w
+			// Reserve two border cells and four for the shortcut. Keep
+			// selection and key bindings intact as the terminal changes.
+			width := max(3, w-6)
+			menu.SetTitle(truncate(title, max(3, w-2)))
+			menu.ShowSecondaryText(width >= hintWidth)
+			for i, label := range labels {
+				_, hint := menu.GetItemText(i)
+				menu.SetItemText(i, truncate(label, width), hint)
+			}
+		}
+		return x, y, w, h
+	})
+	return body
 }
 
 func dashboardDetailPage(worker sandbox.Worker, back func()) *tview.Flex {

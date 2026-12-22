@@ -51,6 +51,7 @@ oaiso ui
 | `O` | 名前、状態、新旧、ブランチ、ポリシーの並び順を切り替え |
 | `V` | TUI起動中に観測した起動・停止・削除・metadata変更を表示 |
 | `N` | [サンドボックスを作成](../guides/sandbox-ui.md)（v0.0.8以降） |
+| `Y` | [Remote Control](../guides/remote-control.md#tuiで操作する)でホストの接続、端末登録、VMの共有を管理。開くだけでは起動しません（実験版、未リリース（main）） |
 | `J`（大文字） | [バックグラウンドジョブ](../guides/sandbox-ui.md#バックグラウンドジョブを管理する)の起動・ログ追従・選択停止（v0.0.8以降） |
 | `W` | [現在HEAD／起動時点の比較と成果物回収](../guides/sandbox-ui.md#起動時点との比較とファイル別レビュー)（v0.0.8以降） |
 | `L` | [CPU・メモリ・停止記録](../guides/sandbox-ui.md#cpuメモリと停止理由)、期限・quota・対象VMだけの監視（v0.0.8以降） |

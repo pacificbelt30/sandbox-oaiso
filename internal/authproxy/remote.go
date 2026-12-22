@@ -49,7 +49,7 @@ func NewRemoteProxyContext(ctx context.Context, adminURL, containerURL, adminSec
 		adminURL:          adminURL,
 		containerURL:      containerURL,
 		adminSecret:       adminSecret,
-		httpClient:        &http.Client{Timeout: 10 * time.Second},
+		httpClient:        &http.Client{Timeout: 10 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }},
 		adminSecretHeader: "X-Proxy-Admin-Secret",
 	}
 	mode, err := r.fetchMode(ctx)

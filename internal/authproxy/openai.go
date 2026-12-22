@@ -65,7 +65,11 @@ func (p *Proxy) handleOAuthTokenRefresh(w http.ResponseWriter, r *http.Request) 
 		http.Error(w, "not in OAuth mode", http.StatusBadRequest)
 		return
 	}
+	p.refreshOAuth(w, r, found)
+}
 
+func (p *Proxy) refreshOAuth(w http.ResponseWriter, r *http.Request, found *tokenRecord) {
+	lease := found.context
 	ctx, cancel := context.WithCancel(r.Context())
 	leaseCallbackDone := make(chan struct{})
 	stopLease := context.AfterFunc(lease, func() {
@@ -136,7 +140,10 @@ func (p *Proxy) handleOAuthTokenRefresh(w http.ResponseWriter, r *http.Request) 
 	// A refresh queued behind another request must recheck the exact lease and
 	// use the most recently rotated host refresh token.
 	p.mu.RLock()
-	current := p.tokensByValue[cdxToken]
+	current := p.tokensByValue[found.Token]
+	if p.control != nil && p.control.host == found {
+		current = found
+	}
 	valid := current == found && lease.Err() == nil && time.Now().Before(found.ExpiresAt) && p.oauthCreds != nil
 	var refreshToken string
 	if valid {
@@ -258,6 +265,10 @@ func (p *Proxy) handleOAuthTokenRefresh(w http.ResponseWriter, r *http.Request) 
 // Containers should set OPENAI_BASE_URL=http://<proxy>/v1 so Codex CLI routes
 // all Responses API traffic through the proxy.
 func (p *Proxy) handleAPIProxy(w http.ResponseWriter, r *http.Request) {
+	if reservedControlPath(r.URL.Path) {
+		http.Error(w, "host control route", http.StatusUnauthorized)
+		return
+	}
 	var base string
 	if p.oauthCreds != nil {
 		base = p.chatgptURL + "/codex"
@@ -272,6 +283,10 @@ func (p *Proxy) handleAPIProxy(w http.ResponseWriter, r *http.Request) {
 // in their Codex CLI config so backend-api calls (rate limits, account info, etc.)
 // flow through the proxy.
 func (p *Proxy) handleChatGPTProxy(w http.ResponseWriter, r *http.Request) {
+	if reservedControlPath(r.URL.Path) {
+		http.Error(w, "host control route", http.StatusUnauthorized)
+		return
+	}
 	p.reverseProxy(w, r, "/chatgpt", p.chatgptURL, p.injectCredentials)
 }
 

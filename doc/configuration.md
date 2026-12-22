@@ -172,7 +172,7 @@ forward_allow_ports = [80, 443]
 |---|---|---|
 | `auth_profile` | 未選択 | 独立認証プロファイル。`--auth-profile` |
 | `auth_profile_dir` | `~/.config/codex-dock/profiles` | プロファイル保存root。`--auth-profile-dir` |
-| `default_image` | `codex-dock:latest` | ワーカーのOCIイメージ |
+| `default_image` | `codex-dock:latest` | ワーカーと[Remote Control](guides/remote-control.md)のOCIイメージ。専用コンテナだけ変える場合は `remote-control start --image` |
 | `proxy_image` | `codex-dock-proxy:latest` | 2種類のプロキシのOCIイメージ |
 | `default_template` | 未設定 | `run`・`build` のテンプレート |
 | `default_token_ttl` | `3600` | 短命トークンのTTL、秒 |
@@ -277,9 +277,9 @@ Dockerfile、テンプレート、カスタムイメージの例は[build](comma
 | `max_connections` / `max_connections_per_source` | `0` | v0.0.4。`proxy run --max-connections` / `--max-connections-per-source` |
 | `network_bytes_per_second` | `0` | v0.0.4。`--network-bytes-per-second`。[対象と動作](guides/resource-limits.md) |
 | `container_url` | `http://codex-auth-proxy:18080` | `run --proxy-container-url` |
-| `admin_url` | `http://127.0.0.1:18081` | `run --proxy-admin-url`、ワーカー管理 |
+| `admin_url` | `http://127.0.0.1:18081` | `run --proxy-admin-url`、ワーカー管理、[Remote Control](guides/remote-control.md)（ループバック限定） |
 | `admin_secret` | 未設定 | 管理クライアントの認証。サーバー起動には `proxy run --admin-secret` も指定する |
-| `admin_secret_file` | 未設定 | 所有者の0600ファイル。`proxy run --admin-secret-file` / `run --proxy-admin-secret-file`、init・ワーカー管理・TUIで使用 |
+| `admin_secret_file` | 未設定 | 所有者の0600ファイル。`proxy run --admin-secret-file` / `run --proxy-admin-secret-file`、init・ワーカー管理・TUI・`remote-control start`で使用 |
 | `forward_default_deny` | `true` | `proxy run --forward-default-deny`。許可ドメイン・CIDRの両方が空なら一般通信を拒否 |
 | `forward_allow_domains` / `forward_deny_domains` | 空配列 | `proxy run --forward-allow-domain` / `--forward-deny-domain` |
 | `forward_allow_cidrs` / `forward_deny_cidrs` | 空配列 | `--forward-allow-cidr` / `--forward-deny-cidr` |

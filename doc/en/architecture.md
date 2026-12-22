@@ -14,6 +14,11 @@ flowchart LR
   Kata --> Worker[Guest bootstrap / worker]
   CD --> Auth[Auth proxy / runc]
   CD --> Egress[Egress proxy / runc]
+  CD --> App[Remote Control / runc]
+  CLI -.-> Supervisor[Host supervisor]
+  Supervisor --> Node
+  App <-->|Unix socket| Supervisor
+  Supervisor --> Auth
   Worker --> Auth
   Worker --> Egress
   Build[BuildKit] --> OCI[OCI import]
@@ -30,6 +35,8 @@ flowchart LR
 | `internal/engine` | Containerd SDK, image/snapshot/task management, native networks, persistent console I/O |
 | `internal/kataguard` | Pinned assets, VM allocations, host process and resource verification, orphan recovery |
 | `internal/authproxy` | AI authentication, token/admin API, reverse HTTP/SSE/WS, general forward proxy |
+| `internal/remotecontrol` | Host supervision, device checks and thread-to-VM bindings for [Remote Control](guides/remote-control.md) |
+| `internal/remoteapp` | Start Codex app-server inside its own runc container and forward traffic over Unix sockets |
 | `internal/networkpolicy` | Destination rules, DNS response checks, dialing verified IPs |
 | `internal/template`, `internal/worktree` | Image templates and Git worktrees |
 

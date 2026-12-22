@@ -30,6 +30,7 @@ type desktopPreview struct {
 	Port   int
 }
 type desktopBackend struct {
+	RemoteBoot   func(context.Context, sandbox.Worker) (string, error)
 	Egress       desktopEgress
 	Compare      func(context.Context, string, bool) (sandboxux.Comparison, error)
 	FileDiff     func(context.Context, string, string, string) (string, error)
@@ -79,7 +80,16 @@ func managerDesktop(cfg sandbox.ManagerConfig, m *sandbox.Manager, launcher sand
 	if socket == "" {
 		socket = engine.Socket()
 	}
-	return desktopBackend{Egress: nodeDesktopEgress(socket), Diagnostics: m.Diagnostics, FileDiff: func(ctx context.Context, id, base, path string) (string, error) {
+	return desktopBackend{RemoteBoot: func(ctx context.Context, w sandbox.Worker) (string, error) {
+		target, err := m.RemoteTarget(ctx, w.Name)
+		if err != nil {
+			return "", err
+		}
+		if target.ID != w.ID || target.Boot == "" {
+			return "", fmt.Errorf("the selected VM changed, select it again")
+		}
+		return target.Boot, nil
+	}, Egress: nodeDesktopEgress(socket), Diagnostics: m.Diagnostics, FileDiff: func(ctx context.Context, id, base, path string) (string, error) {
 		return sandboxux.CompareFile(ctx, m, id, base, path)
 	}, Compare: func(ctx context.Context, id string, launch bool) (sandboxux.Comparison, error) {
 		base := "HEAD"
@@ -170,6 +180,9 @@ func (d *sandboxDesktop) message(text string) {
 	d.desktopDialog("message", " Sandbox result ", text, tview.NewForm().AddButton("Close", closeMessage), true, closeMessage)
 }
 func (d *sandboxDesktop) confirmation(text string, yes, no func()) {
+	d.confirmButton("Confirm", text, yes, no)
+}
+func (d *sandboxDesktop) confirmButton(label, text string, yes, no func()) {
 	previous, primitive := d.pages.GetFrontPage()
 	restore := func() {
 		d.pages.RemovePage("confirm")
@@ -179,7 +192,15 @@ func (d *sandboxDesktop) confirmation(text string, yes, no func()) {
 		}
 	}
 	cancel := func() { restore(); no() }
-	form := tview.NewForm().AddButton("Cancel", cancel).AddButton("Confirm", func() { restore(); yes() })
+	form := tview.NewForm().AddButton("Cancel", cancel).AddButton(label, func() { restore(); yes() })
+	// fitDesktopActions hides the full navigation hint below 14 lines.
+	// Use the form's existing bottom padding on those screens.
+	form.SetDrawFunc(func(screen tcell.Screen, x, y, width, height int) (int, int, int, int) {
+		if _, rows := screen.Size(); rows < 14 {
+			tview.Print(screen, "PgUp/Dn · Tab · Esc back", x, y+height-1, width, tview.AlignCenter, tcell.ColorYellow)
+		}
+		return form.GetInnerRect()
+	})
 	d.desktopDialog("confirm", " Confirm action ", text, form, true, cancel)
 }
 func (d *sandboxDesktop) cancelForm(form *tview.Form, back func()) {

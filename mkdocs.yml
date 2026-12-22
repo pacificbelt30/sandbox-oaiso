@@ -62,6 +62,7 @@ nav:
       - 診断の保存: guides/observability.md
       - 配布物の署名と作成元: guides/signed-releases.md
       - VMと認証Proxyの暗号化: guides/worker-tls.md
+      - スマホからVMを操作する（実験版）: guides/remote-control.md
       - 操作の監査記録: guides/audit.md
       - disk checkpoint: guides/disk-checkpoint.md
       - 専用ストレージへの移行: guides/storage-migration.md
@@ -153,6 +154,7 @@ nav:
           - Save diagnostics: en/guides/observability.md
           - Signed releases: en/guides/signed-releases.md
           - Worker TLS: en/guides/worker-tls.md
+          - Remote Control (experimental): en/guides/remote-control.md
           - Operation audit: en/guides/audit.md
           - Disk checkpoints: en/guides/disk-checkpoint.md
           - Dedicated storage migration: en/guides/storage-migration.md

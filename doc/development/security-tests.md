@@ -12,6 +12,7 @@
 | 認証 | 未発行token、壊れた認証header | 上流接続・資格情報注入を始めない |
 | モデル指定 | JSONの重複・大小文字違い・余分なJSON | 許可モデルだけを使用。転送本文を書き換えて整合性を崩さない |
 | brokerのURL・path | 別origin、`..`、二重slash、percent encoding、禁止method | 固定origin・許可path・methodから広げない |
+| [Remote Control](../guides/remote-control.md)（未リリース） | ペアリング前・解除後の端末、別VMの会話ID、重複フィールド、権限・実行先の上書き | 共有中の会話だけを許可。VMの失効時に接続を閉じる |
 | 通信先 | IPv4/IPv6、metadata、混在DNS回答、不正authority | 拒否した宛先・アドレスへdialしない |
 | 管理workspace manifest（v0.0.8以降） | 相対パス、重複、秘密用パス、hash・サイズ不一致 | 取り込み前に拒否。archiveのリンク・追加ファイルも回帰試験で拒否 |
 | 管理JSON | 重複key、Unicodeによる同一fieldの別表記、末尾JSON、未知field、サイズ・深さ超過 | 認証・Storeの変更前に拒否 |
@@ -35,7 +36,7 @@
 make test
 ```
 
-8系統のfuzz探索（管理workspace manifestの検査はv0.0.8以降）：
+9系統のfuzz探索にRemote Controlの受信フレームを含めています（未リリース）。
 
 ```bash
 make security-fuzz
@@ -46,10 +47,23 @@ make security-fuzz
 - CIは通常のrace試験後に同じfuzzを実行します。
 - 失敗時は最小の再現入力を確認し、架空値だけを残して回帰試験へ追加します。生ログ・資格情報・大量の探索cacheはGitへ追加しません。
 
+## 公式CLIでRemote Controlの接続を確認する
+
+未リリース（main）。この単体試験に限り、Linuxホストの `PATH` にCodex CLI 0.179.0を置き、一般ユーザーでリポジトリのルートから実行します。試験用の一時HOMEを作り、管理APIとスマホをループバックで模擬します。実アカウントや実VMは不要です。通常の `remote-control start` は専用コンテナ内のCLIを使います。
+
+```bash
+CXD_TEST_CODEX_BINARY="$(command -v codex)" \
+  go test ./internal/remotecontrol -run '^TestCodexCLIRemoteControl$' -count=1 -v
+```
+
+`PASS: TestCodexCLIRemoteControl` が出れば、接続時の401からの復旧、QR・手入力コードの発行、ペアリング状態、空の会話一覧、端末からの直接実行の拒否まで確認できています。CLIのパスを取得できないときは `SKIP` になります。
+
 ## 実Kataで確認する
 
 - [使い捨てノードの手順](../testing.md#新規導入更新復旧を検証する)を使用します。
+- 専用コンテナは `--acceptance-run '^TestKataRemoteContainer$'` で確認します。模擬の管理APIを使い、[TUI](../guides/remote-control.md#tuiで操作する)での起動取消・明示起動・終了後の接続維持・停止、2プロファイルの同時起動、重複起動の拒否、非root・通信・マウントの制限、片方の停止と登録の復元を検査します。
 - TLS通信・失効：`--acceptance-run '^TestKataWorkerMTLS$'`。
+- 同スイートの `remote-control-guard` で、既存の共有との重複、別の起動IDの拒否、ゲストの実行プロセスの起動と切断後の回収を確認します。スマホとの接続試験は[実機の確認項目](../guides/remote-control.md#実機で試すときの確認項目)を参照してください。
 - Go API・ケース分離・保存したProxy監査：`--acceptance-run '^TestKataGoAPI$'`。
 - 管理workspace・実ディスクの容量／inode枯渇・TUI保存と新規VM復元：`--acceptance-run '^TestKataManagedWorkspace$'`。共有ホストではなく、使い捨てVMの有限ディスクだけを埋めます。
 - 認証保存：`TestKataEncryptedProfile`／`TestKataKeyringProfile`。

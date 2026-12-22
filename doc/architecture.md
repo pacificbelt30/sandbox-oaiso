@@ -16,6 +16,11 @@ flowchart LR
   Kata --> Log[IO logger]
   CD --> Auth[認証プロキシ / runc]
   CD --> Egress[一般通信プロキシ / runc]
+  CD --> App[Remote Control / runc]
+  CLI -.-> Supervisor[ホスト側のOaiso]
+  Supervisor --> Node
+  App <-->|Unix socket| Supervisor
+  Supervisor --> Auth
   VM --> Auth
   VM --> Egress
   Node --> Net[bridge / namespace / nftables]
@@ -33,6 +38,8 @@ flowchart LR
 | `internal/engine` | containerd SDKによるimage・snapshot・task管理、ネットワーク、継続するconsole I/O |
 | `internal/kataguard` | 固定資産、予約台帳、ホストプロセス・資源制限の検証、孤児回収 |
 | `internal/authproxy` | AI認証、トークン・管理API、HTTP/SSE/WS、一般通信の転送 |
+| `internal/remotecontrol` | [Remote Control](guides/remote-control.md)のホスト側管理、端末の確認、会話とVMの対応付け |
+| `internal/remoteapp` | 専用runcコンテナ内でのCodex app-serverの起動とUnixソケットへの転送 |
 | `internal/networkpolicy` | 宛先ルール、DNS応答の検査、検証済みIPへの接続 |
 | `internal/template`、`internal/worktree` | イメージテンプレート、Git worktree |
 | `docker/` | Dockerfile形式のイメージ資産。ビルドはBuildKit |

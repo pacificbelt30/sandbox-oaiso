@@ -35,7 +35,7 @@ func newDashboardViews() dashboardViews {
 }
 
 func dashboardHelp(_ bool) string {
-	return "[yellow]N[-] New  [yellow]J[-] Jobs  [yellow]E[-] Egress  [yellow]I[-] Info  [yellow]/[-] Filter\n[yellow]Enter[-] Logs  [yellow]C[-] Connect  [yellow]?[-] Help  [yellow]Q[-] Quit"
+	return "[yellow]N[-] New  [yellow]J[-] Jobs  [yellow]E[-] Egress  [yellow]I[-] Info  [yellow]/[-] Filter\n[yellow]Enter[-] Logs  [yellow]C[-] Connect  [yellow]?[-] Help  [yellow]Q[-] Quit  [yellow]Y[-] Remote"
 }
 
 type dashboardLayout struct {
@@ -158,6 +158,7 @@ F2 / Space   choose an action using arrows and Enter; Esc cancels
 Tab     focus the Actions button; Tab again returns to the list
 Esc     clear the instance filter
 N       create a general sandbox (AI routes disabled by default)
+Y       Remote Control (experimental) · status, pairing and VM sharing
 M       managed workspaces: reservations, reuse and deletion
 Z       recovery points: inspect and restore as a NEW VM
 K       save selected stopped VM (filtered rootfs, optional workspace)

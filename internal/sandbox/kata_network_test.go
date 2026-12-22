@@ -364,6 +364,12 @@ func testKataNetworkRevocation(t *testing.T, secure, resources bool) {
 	}
 	t.Log("PASS: real Kata token revocation and quarantine close upstream peers, preserve workspace, forbid restart and report confirmed stop correctly")
 
+	if secure && !resources {
+		t.Run("remote-control-guard", func(t *testing.T) {
+			testKataRemoteControl(t, ctx, m, prefix+"-remote")
+		})
+	}
+
 	t.Run("broker-configuration-scope-and-private-file", func(t *testing.T) {
 		opts := RunOptions{Name: prefix + "-broker", ProjectDir: t.TempDir(), Image: os.Getenv("CODEX_DOCK_KATA_TEST_IMAGE"), Runtime: RuntimeKata, ContainerUser: strconv.Itoa(os.Getuid()) + ":" + strconv.Itoa(os.Getgid()), NoInternet: true, Detach: true, ExecCmd: "exec sleep infinity"}
 		worker, err := m.RunContext(ctx, opts)

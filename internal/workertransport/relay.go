@@ -39,7 +39,7 @@ func Relay(ctx context.Context, c Config, ready func()) error {
 		}
 		proxy.ServeHTTP(w, r)
 	})
-	ln, e := (&net.ListenConfig{}).Listen(ctx, "tcp", "127.0.0.1:18083")
+	ln, e := (&net.ListenConfig{}).Listen(ctx, "tcp", LocalAddr)
 	if e != nil {
 		return e
 	}

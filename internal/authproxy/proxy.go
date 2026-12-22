@@ -54,6 +54,7 @@ type Proxy struct {
 	caseConnectionVersion string                      // immutable after initialization
 	tokens                map[string]*tokenRecord     // containerName -> record
 	tokensByValue         map[string]*tokenRecord     // token -> same record, protected by mu
+	control               *controlSession             // host only, never indexed as a worker
 	revokedRuns           map[identity.Identity]bool
 	caseRevoked           bool
 	addr                  string
@@ -423,6 +424,8 @@ func (p *Proxy) Start() error {
 	adminMux.HandleFunc("/admin/usage/prepare", p.handleAdminPrepareUsage)
 
 	if p.cfg.AdminListenAddr != "" {
+		adminMux.HandleFunc(controlPrefix, p.handleControl)
+		adminMux.HandleFunc(controlPrefix+"/", p.handleControl)
 		// Serve /admin/* on a dedicated listener so workers cannot reach token
 		// issuance. With AdminBindEgress this binds to the egress IP only, so the
 		// admin port is unreachable from the per-worker Internal networks.
@@ -536,6 +539,7 @@ func (p *Proxy) Stop() {
 		return
 	}
 	p.stopped = true
+	p.closeControlLocked()
 	if p.done != nil {
 		close(p.done)
 	}

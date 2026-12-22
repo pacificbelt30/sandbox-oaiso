@@ -14,6 +14,7 @@
 | [`oaiso api`](local-api-sdk.md) | Local embedding API (v0.0.4) | `stdio` / `schema` |
 | [`oaiso claude`](claude-code.md) | Run official Claude Code | Native flags; API or subscription |
 | [`oaiso codex`](commands/run.md#launch-codex-cli-directly) | Pass Codex CLI arguments through unchanged | Mount current directory and exec Codex |
+| [`oaiso remote-control`](guides/remote-control.md) | Pair a host and share selected Kata VMs (experimental) | `start`, `pair`, `add`, `status`, `remove`, `devices`, `revoke`, `stop` |
 | [`oaiso run`](commands/run.md) | Start a sandbox container | Options, approval modes, parallel execution, package management |
 | [`oaiso workspace`](guides/managed-workspaces.md) / [`oaiso recovery-point`](guides/managed-workspaces.md) | Bounded workspaces and stopped-VM recovery points (v0.0.8) | plan / create / list / inspect / clone / rm |
 | [`oaiso task`](guides/tasks.md) | Task records and reviewed adoption (v0.0.8) | create / run / stop / retry / test / review / plan / accept / board |

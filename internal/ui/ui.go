@@ -34,10 +34,10 @@ func RunWithPolicyOptions(cfg sandbox.ManagerConfig, configPath, policyPath, pol
 }
 
 func RunWithTaskOptions(cfg sandbox.ManagerConfig, configPath, policyPath, policyOverride string, tasks *taskboard.Service) error {
-	return RunWithSandboxOptions(cfg, configPath, policyPath, policyOverride, tasks, nil)
+	return RunWithSandboxOptions(cfg, configPath, policyPath, policyOverride, tasks, nil, RemoteControl{})
 }
 
-func RunWithSandboxOptions(cfg sandbox.ManagerConfig, configPath, policyPath, policyOverride string, tasks *taskboard.Service, launcher sandboxux.Launcher) error {
+func RunWithSandboxOptions(cfg sandbox.ManagerConfig, configPath, policyPath, policyOverride string, tasks *taskboard.Service, launcher sandboxux.Launcher, remote RemoteControl) error {
 	app := tview.NewApplication()
 
 	// Include a network manager so deleting a worker also removes its per-worker
@@ -325,6 +325,9 @@ func RunWithSandboxOptions(cfg sandbox.ManagerConfig, configPath, policyPath, po
 		switch event.Rune() {
 		case 'n', 'N':
 			openDesktop(desktop.create)
+			return nil
+		case 'y', 'Y':
+			openDesktop(func() { desktop.remoteControl(remote, model) })
 			return nil
 		case 'm', 'M':
 			openDesktop(desktop.managedWorkspaces)

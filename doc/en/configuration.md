@@ -160,7 +160,7 @@ forward_allow_ports = [80, 443]
 |---|---|---|
 | `auth_profile` | Unselected | Independent profile; `--auth-profile` |
 | `auth_profile_dir` | `~/.config/codex-dock/profiles` | Profile storage root; `--auth-profile-dir` |
-| `default_image` | `codex-dock:latest` | Worker OCI image |
+| `default_image` | `codex-dock:latest` | OCI image for workers and [Remote Control](guides/remote-control.md). Override just the controller with `remote-control start --image` |
 | `proxy_image` | `codex-dock-proxy:latest` | Image for both proxy roles |
 | `default_template` | Unset | Template for run/build |
 | `default_token_ttl` | `3600` | Token lifetime in seconds |
@@ -271,9 +271,9 @@ Under `[proxy]`:
 | `max_connections` / `max_connections_per_source` | `0` | v0.0.4. `proxy run --max-connections` / `--max-connections-per-source` |
 | `network_bytes_per_second` | `0` | v0.0.4. `--network-bytes-per-second`. [Scope and behavior](guides/resource-limits.md) |
 | `container_url` | `http://codex-auth-proxy:18080` | `run --proxy-container-url` |
-| `admin_url` | `http://127.0.0.1:18081` | `run --proxy-admin-url`, worker management |
+| `admin_url` | `http://127.0.0.1:18081` | `run --proxy-admin-url`, worker management and [Remote Control](guides/remote-control.md) (loopback only) |
 | `admin_secret` | Unset | Admin client; also supply the server secret with `proxy run --admin-secret` |
-| `admin_secret_file` | Unset | Owner-only 0600 file; `proxy run --admin-secret-file`, `run --proxy-admin-secret-file`, init, worker management and TUI |
+| `admin_secret_file` | Unset | Owner-only 0600 file for `proxy run --admin-secret-file`, `run --proxy-admin-secret-file`, init, worker management, TUI and `remote-control start` |
 | `forward_default_deny` | `true` | `--forward-default-deny`; deny general egress when both domain and CIDR grants are empty |
 | `forward_allow_domains`, `forward_deny_domains` | Empty | `--forward-allow-domain`, `--forward-deny-domain` |
 | `forward_allow_cidrs`, `forward_deny_cidrs` | Empty | `--forward-allow-cidr`, `--forward-deny-cidr` |

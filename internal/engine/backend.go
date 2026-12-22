@@ -353,11 +353,14 @@ func (b *Backend) create(ctx context.Context, c container.Config, h container.Ho
 	} else if !errdefs.IsNotFound(err) {
 		return "", err
 	}
-	if h.Privileged || len(h.CapAdd) > 0 || h.PidMode != "" || h.IpcMode != "" || h.NetworkMode == "host" || h.NetworkMode == "none" || h.PublishAllPorts || len(h.Binds) > 0 {
+	if h.Privileged || len(h.CapAdd) > 0 || h.PidMode != "" || h.IpcMode != "" || h.NetworkMode == "host" || h.PublishAllPorts || len(h.Binds) > 0 {
 		return "", fmt.Errorf("unsupported or unsafe node container configuration")
 	}
 	if h.Runtime != "" && h.Runtime != "runc" && h.Runtime != "io.containerd.kata.v2" {
 		return "", fmt.Errorf("unknown runtime; no fallback")
+	}
+	if err := validateRemoteNetwork(c, h); err != nil {
+		return "", err
 	}
 	if err := b.protectUsageMounts(ctx, &record{Config: c, Host: h}); err != nil {
 		return "", err
@@ -402,8 +405,10 @@ func (b *Backend) create(ctx context.Context, c container.Config, h container.Ho
 	if err = b.newNamespace(ctx, r); err != nil {
 		return "", err
 	}
-	if err = b.connect(ctx, string(h.NetworkMode), r); err != nil {
-		return "", err
+	if h.NetworkMode != "none" {
+		if err = b.connect(ctx, string(h.NetworkMode), r); err != nil {
+			return "", err
+		}
 	}
 	if err = b.resolverFiles(r); err != nil {
 		return "", err

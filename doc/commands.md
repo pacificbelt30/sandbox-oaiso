@@ -14,6 +14,7 @@
 | [`oaiso api`](local-api-sdk.md) | 組み込み用ローカルAPI（v0.0.4） | `stdio`・`schema` |
 | [`oaiso claude`](claude-code.md) | 公式Claude Codeの起動 | ネイティブ引数・APIキー／サブスク |
 | [`oaiso codex`](commands/run.md#codex-cli-を直接起動する) | Codex CLIの引数をそのまま渡して起動 | カレントディレクトリを共有・直接exec |
+| [`oaiso remote-control`](guides/remote-control.md) | ホストをペアリングしてKata VMを選択共有（実験版） | `start`・`pair`・`add`・`status`・`remove`・`devices`・`revoke`・`stop` |
 | [`oaiso run`](commands/run.md) | サンドボックスコンテナの起動 | オプション・承認モード・並列実行・パッケージ管理 |
 | [`oaiso workspace`](guides/managed-workspaces.md) / [`oaiso recovery-point`](guides/managed-workspaces.md) | 管理workspaceと停止VMの復元点（v0.0.8以降） | plan / create / list / inspect / clone / rm |
 | [`oaiso task`](guides/tasks.md) | タスク台帳と結果レビュー（v0.0.8以降） | create / run / stop / retry / test / review / plan / accept / board |

@@ -94,6 +94,7 @@ type engineFixture struct {
 	networkRemoveError                                 bool
 	removeReplyLost                                    bool
 	removeNotFound                                     int
+	afterCreate                                        func()
 }
 
 func newEngineFixture(t *testing.T) (*engineFixture, *Manager) {
@@ -239,6 +240,9 @@ func (f *engineFixture) serve(w http.ResponseWriter, r *http.Request) {
 		if f.front != nil {
 			f.worker.NetworkSettings.Networks[f.front.Name] = &dockernetwork.EndpointSettings{}
 			f.front.Containers[id] = dockernetwork.EndpointResource{Name: r.URL.Query().Get("name"), IPv4Address: "172.25.0.4/16"}
+		}
+		if f.afterCreate != nil {
+			f.afterCreate()
 		}
 		w.WriteHeader(201)
 		respond(map[string]string{"Id": id})

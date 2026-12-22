@@ -353,6 +353,9 @@ func (m *Manager) RunContext(parent context.Context, opts RunOptions) (container
 		}
 	}
 	mounts = append(mounts, gitMounts...)
+	if err = protectRemoteState(mounts); err != nil {
+		return "", err
+	}
 	if isolation == RuntimeKata {
 		if err = canonicalizeKataMounts(mounts); err != nil {
 			return "", err
@@ -659,6 +662,11 @@ func (m *Manager) RunContext(parent context.Context, opts RunOptions) (container
 		return "", err
 	}
 	defer unlock()
+	// Creation can race the first controller startup. Once the retained
+	// worker is visible to CheckRemoteShares, recheck before releasing it.
+	if err := protectRemoteState(hostConfig.Mounts); err != nil {
+		return "", err
+	}
 	if isolation == RuntimeKata {
 		if err := m.validateKataWorker(ctx, resp.ID); err != nil {
 			return "", err
@@ -781,6 +789,9 @@ func (m *Manager) StartContext(parent context.Context, containerID string) (star
 	}
 	if v.Config.Labels[workerpolicy.QuarantinedLabel] == "true" {
 		return fmt.Errorf("worker is quarantined; create a new worker to apply the new policy")
+	}
+	if err := protectRemoteState(v.HostConfig.Mounts); err != nil {
+		return err
 	}
 	kata := v.Config.Labels[labelIsolation] == RuntimeKata
 	if kata {

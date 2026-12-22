@@ -25,6 +25,7 @@ Available: **v0.0.8**. Use Kata VMs for development and tests without preparing 
 | Task | Guide |
 |---|---|
 | Choose how to launch Codex or Claude Code | [Agents](agents.md) |
+| Send tasks to selected Kata VMs from a phone | [Remote Control (experimental)](remote-control.md) |
 | Use Claude API keys or subscriptions | [Claude Code](../claude-code.md) |
 | List, inspect logs, stop and restart workers | [Worker operations](../../operations.md) (Japanese) |
 | Manage workers in the TUI | [TUI](../commands/ui.md) |

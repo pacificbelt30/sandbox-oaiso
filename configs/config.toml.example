@@ -22,7 +22,8 @@
 # Global defaults
 # -----------------------------------------------------------------------------
 
-# OCI image used for sandbox (worker) containers.   flag: --image / -i
+# Worker image and default for the isolated Remote Control container.
+# Use a trusted built-in image for Remote Control or set remote-control start --image.
 default_image = "codex-dock:latest"
 
 # OCI image used for the auth proxy container.      (proxy build / run)
@@ -187,10 +188,13 @@ approval_mode = "suggest"
 # The legacy key `firewall.proxy_container_url` is still honored for now.
 container_url = "http://codex-auth-proxy:18080"
 
-# Host-only admin connection for run / ui / stop / rm. Keep credentials out of
+# Host-only admin connection for run / ui / stop / rm / remote-control start.
+# Remote Control requires loopback and a secret of at least 32 bytes.
+# Prefer the managed secret or an owner-only (0600) file. Keep credentials out of
 # URLs and worker labels. Environment: CODEX_DOCK_PROXY_ADMIN_SECRET.
 # This is a CLIENT setting; configure the server with proxy run --admin-secret.
 admin_url = "http://127.0.0.1:18081"
+# admin_secret_file = "/absolute/path/to/private-admin-secret"
 # admin_secret = "your-admin-secret"
 
 # General egress requires an explicit domain or CIDR grant by default.

@@ -25,6 +25,7 @@
 | やりたいこと | ガイド |
 |---|---|
 | Codex／Claude Codeの起動方法を選ぶ | [エージェント](agents.md) |
+| スマホから選んだKata VMに依頼する | [Remote Control（実験版）](remote-control.md) |
 | ClaudeのAPIキー／サブスクを使う | [Claude Code](../claude-code.md) |
 | 一覧・ログ・停止・再起動を使う | [ワーカーの基本操作](../operations.md) |
 | TUIで管理する | [TUI](../commands/ui.md) |

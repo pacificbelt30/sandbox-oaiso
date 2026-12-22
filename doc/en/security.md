@@ -80,6 +80,16 @@
 | Revocation, expiry or replacement | Cancel active streams and tunnels |
 | Admin operations | Separate listener, unreachable from worker networks |
 
+## Remote Control sharing
+
+[Remote Control](guides/remote-control.md) is experimental and requires explicit connection and sharing. Trust every paired device. Each can read conversations and request file-changing tasks in all shared VMs. Use `revoke` to unpair a device, `remove` to stop sharing a VM or `stop` to disconnect the host. Completed changes and saved history remain.
+
+Each authentication profile runs Codex app-server in a dedicated, non-root runc container with only private loopback networking. Its host mounts are the read-only launcher and communication directory, plus a writable, dedicated `.codex` directory. The auth proxy handles the real OAuth tokens. The container receives a short-lived placeholder. Only the host supervisor needs the node socket and proxy admin secret.
+
+The host restricts device operations to shared conversations and binds tool execution to the VM's boot identity. Losing the worker lease closes the connection. Keep `~/.local/state/oaiso/remote-control/`, including conversation history and the management socket, outside VM shares. The runc container shares the host kernel. Use a trusted built-in image and trust all processes running under the same host UID as well as the node operators.
+
+The auth proxy verifies the host's management session and the relay token separately. Model requests use the selected VM's mutual TLS path, including its usage limits and revocation checks. When enabled, auditing records host connections, pairing code issuance, VM sharing and device revocation. It excludes pairing codes and prompt contents. Protect the terminal display and scrollback because both QR and manual codes can register a device.
+
 ## Trusted host operators
 
 | Item | Trust or verification |

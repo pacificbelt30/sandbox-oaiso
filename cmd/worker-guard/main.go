@@ -26,6 +26,14 @@ func main() {
 		if err := json.NewEncoder(os.Stdout).Encode([]string{"temporary-storage-probe-v1", "worker-mtls-v1", "process-nofile-v1", "agent-state-probe-v1"}); err != nil {
 			die(err)
 		}
+	case "remote-app":
+		if err := remoteApp(os.Args[2:]); err != nil {
+			die(err)
+		}
+	case "remote-exec", "remote-model":
+		if err := remoteExec(os.Args[1], os.Args[2:]); err != nil {
+			die(err)
+		}
 	case "transport-install":
 		if err := installTransport(); err != nil {
 			die(err)

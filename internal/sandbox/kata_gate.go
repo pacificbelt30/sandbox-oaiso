@@ -25,7 +25,7 @@ import (
 
 const labelAllocation = labelPrefix + "allocation"
 const labelProfile = labelPrefix + "verified-profile"
-const guestGuard = "/run/codex-dock-guard"
+const guestGuard = workerpolicy.GuardPath
 
 type kataNode interface {
 	Validate(context.Context, string) error

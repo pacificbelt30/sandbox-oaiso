@@ -31,6 +31,10 @@
 | POST | `/admin/restore` | Restore saved placeholder |
 | POST | `/admin/revoke` | Revoke token |
 | GET | `/admin/mode` | Authentication modes and capability |
+| POST / DELETE | `/admin/remote-control` | Open or revoke a [Remote Control](../guides/remote-control.md) host session (unreleased, experimental) |
+| GET / POST / DELETE / WS | `/admin/remote-control/*` | Host-only routes for registration, refresh, pairing, device management, relay and worker lease monitoring |
+
+- Remote Control requires a separate admin listener, an admin secret of at least 32 bytes and ChatGPT OAuth. Opening another session revokes the previous one. Worker requests to `/chatgpt/wham/remote/*` return 401.
 
 - Independent profiles set `independent_profile` true and return their name and login generation in admin-only `X-Cxd-Auth-Profile` / `X-Cxd-Connection-Version` headers.
 - `case_proxy` denotes external cases and remains false for local profiles.

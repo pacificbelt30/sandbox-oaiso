@@ -22,6 +22,7 @@ import (
 
 	"github.com/containerd/errdefs"
 	dn "github.com/docker/docker/api/types/network"
+	"github.com/pacificbelt30/codex-dock/internal/workerpolicy"
 )
 
 // networkRecord owns a bridge, its firewall table and endpoints. The host has
@@ -265,6 +266,9 @@ func (b *Backend) newNamespace(ctx context.Context, r *record) error {
 	return b.command(ctx, "ip", "netns", "exec", b.nsName(r.ID), b.opts.Tools["sysctl"], "-q", "-w", "net.ipv6.conf.all.disable_ipv6=1", "net.ipv6.conf.default.disable_ipv6=1", "net.ipv4.ip_forward=0")
 }
 func (b *Backend) connect(ctx context.Context, value string, r *record) error {
+	if r.Host.NetworkMode == "none" || r.Config.Labels[workerpolicy.RemoteLabel] != "" {
+		return fmt.Errorf("cannot attach a network to a loopback-only controller")
+	}
 	n, err := b.network(value)
 	if err != nil {
 		return err
