@@ -165,15 +165,7 @@ approval_mode = "suggest"
 
 
 # -----------------------------------------------------------------------------
-# [proxy]
-# Optional data-listener TCP ceilings; unreleased main. Per proxy, not AI request budgets.
-# max_connections = 512
-# max_connections_per_source = 32
-# network_bytes_per_second = 1048576 # combined directions per source IP; 32 KiB burst
-
-# Unreleased main: private fixed-origin broker routes; outside worker shares.
-# credential_routes = "/home/alice/.config/codex-dock/broker/routes.json"
- — defaults for the auth proxy / router
+# [proxy] — defaults for the auth proxy / router
 #
 # The node service enforces worker network isolation. The auth proxy handles
 # fixed AI routes with real credentials; a separate credential-free egress
@@ -182,15 +174,26 @@ approval_mode = "suggest"
 # -----------------------------------------------------------------------------
 [proxy]
 
+# Optional data-listener TCP ceilings per proxy, separate from AI request budgets.
+# max_connections = 512
+# max_connections_per_source = 32
+# network_bytes_per_second = 1048576 # combined directions per source IP, 32 KiB burst
+
+# Private fixed-origin broker routes outside worker shares.
+# credential_routes = "/home/alice/.config/codex-dock/broker/routes.json"
+
 # Auth Proxy URL reachable from workers (static hosts entry + data-plane
 # port).                                               flag: --proxy-container-url
 # The legacy key `firewall.proxy_container_url` is still honored for now.
 container_url = "http://codex-auth-proxy:18080"
 
-# Host-only admin connection for run / ui / stop / rm. Keep credentials out of
-# URLs and worker labels. Environment: CODEX_DOCK_PROXY_ADMIN_SECRET.
-# This is a CLIENT setting; configure the server with proxy run --admin-secret.
+# Host-only connection for worker management and the auth proxy console
+# (proxy status / inspect / console / ui on unreleased main).
+# Keep credentials out of URLs and worker labels. Managed local proxies use
+# ~/.config/codex-dock/proxy-admin-secret automatically on the default port.
 admin_url = "http://127.0.0.1:18081"
+# Use an owner-only file (0600) or admin_secret / CODEX_DOCK_PROXY_ADMIN_SECRET.
+# admin_secret_file = "/home/alice/.config/codex-dock/proxy-admin-secret"
 # admin_secret = "your-admin-secret"
 
 # General egress requires an explicit domain or CIDR grant by default.

@@ -33,7 +33,7 @@
 | [`oaiso exec`](commands/worker.md) | Run a command in an existing worker | Timeout, stdin, JSON result |
 | [`oaiso connect`](commands/worker.md#oaiso-connect) | Open a separate PTY in a worker | `--start`, `--shell`, `--workdir` |
 | [`oaiso wait`](commands/worker.md) | Wait for a worker to exit | Exit code, timeout, JSON result |
-| [`oaiso proxy`](commands/proxy.md) | Manage Auth Proxy | build / run / serve / stop / rm |
+| [`oaiso proxy`](commands/proxy.md) | Manage the auth proxy | build / run / serve / stop / rm, [status / inspect / console / ui](commands/proxy.md#inspect-and-control-auth-proxy-sessions) (unreleased, main) |
 | [`oaiso ps`](commands/worker.md#oaiso-ps) | List workers | Show running containers |
 | [`oaiso stop`](commands/worker.md#oaiso-stop) | Stop containers | Single or all |
 | [`oaiso rm`](commands/worker.md#oaiso-rm) | Remove containers | Stopped or forced |

@@ -4,6 +4,7 @@
 
 - The auth proxy validates a worker's short-lived token, then injects real credentials when sending a request to a fixed AI upstream.
 - OpenAI and Anthropic credentials are loaded independently.
+- **Unreleased (main)**. Run `oaiso proxy status` for a live summary. See the [auth proxy TUI and console](commands/proxy.md#inspect-and-control-auth-proxy-sessions) to manage individual sessions.
 
 ## Two roles
 

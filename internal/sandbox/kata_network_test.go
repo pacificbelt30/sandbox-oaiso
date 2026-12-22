@@ -33,6 +33,12 @@ import (
 //go:embed testdata/network-revocation.py
 var networkRevocationFixture string
 
+//go:embed testdata/auth-proxy-probe.py
+var authProxyProbe string
+
+//go:embed testdata/terminal_screen.py
+var authProxyScreen string
+
 //go:embed testdata/resource-controls.py
 var resourceControlsFixture string
 
@@ -285,6 +291,26 @@ func testKataNetworkRevocation(t *testing.T, secure, resources bool) {
 		}
 	}
 
+	config := filepath.Join(t.TempDir(), "config.toml")
+	content := fmt.Sprintf("[proxy]\nadmin_url = %q\ncontainer_url = %q\nadmin_secret = %q\n", adminURL, "http://"+authName+":18080", "network-acceptance-admin-fixture-32-bytes")
+	if err := os.WriteFile(config, []byte(content), 0600); err != nil {
+		t.Fatal(err)
+	}
+	console := func(t *testing.T, input string, args ...string) []byte {
+		t.Helper()
+		command := exec.CommandContext(ctx, binary, append([]string{"--config", config, "proxy"}, args...)...)
+		command.Stdin = strings.NewReader(input)
+		output, err := command.CombinedOutput()
+		if err != nil {
+			t.Fatalf("proxy %s: %v", args[0], err)
+		}
+		for _, private := range []string{"network-acceptance-admin-fixture", "sk-network-fixture", "fixture-broker-secret", "fixture-anthropic-key", "cdx-"} {
+			if bytes.Contains(output, []byte(private)) {
+				t.Fatalf("proxy %s exposed private data", args[0])
+			}
+		}
+		return output
+	}
 	t.Run("diagnostic-capture-export", func(t *testing.T) {
 		directory := t.TempDir()
 		if err := os.Chmod(directory, 0700); err != nil {
@@ -296,11 +322,6 @@ func testKataNetworkRevocation(t *testing.T, secure, resources bool) {
 		}
 		// Status may report missing independent credentials in this synthetic test;
 		// the verified worker memory and retained denial export must still succeed.
-		config := filepath.Join(t.TempDir(), "config.toml")
-		content := fmt.Sprintf("[proxy]\nadmin_url = %q\ncontainer_url = %q\nadmin_secret = %q\n", adminURL, "http://"+authName+":18080", "network-acceptance-admin-fixture-32-bytes")
-		if err := os.WriteFile(config, []byte(content), 0600); err != nil {
-			t.Fatal(err)
-		}
 		output, captureErr := exec.CommandContext(ctx, binary, "--config", config, "observe", "capture", "--directory", directory, "--worker", id).CombinedOutput()
 		if captureErr != nil && !bytes.Contains(output, []byte("diagnostics saved with failed or unavailable checks")) {
 			t.Fatalf("capture: %s %v", output, captureErr)
@@ -330,7 +351,17 @@ func testKataNetworkRevocation(t *testing.T, secure, resources bool) {
 		}
 		t.Log("PASS: real Kata status, proxy denials, host memory and launch phases saved/exported without credential or workspace values")
 	})
-	if err := proxy.RevokeTokenChecked(name); err != nil {
+	if secure {
+		var status authproxy.ProxyStatus
+		if err := json.Unmarshal(console(t, "", "status", "--json"), &status); err != nil || !status.WorkerMTLS || len(status.Sessions) != 1 {
+			t.Fatalf("missing secure auth session: %v", err)
+		}
+		s := status.Sessions[0]
+		if s.Container != name || !s.MTLSBound || s.InFlight < 2 || s.Revision == "" || s.LastRequestAt.IsZero() {
+			t.Fatal("auth proxy status did not identify the live, bound streaming worker")
+		}
+		console(t, "", "revoke", name, "--yes", "--revision", s.Revision)
+	} else if err := proxy.RevokeTokenChecked(name); err != nil {
 		t.Fatal(err)
 	}
 	waitConnections(authObserver, 0)
@@ -449,7 +480,28 @@ print('usage limits PASS')`
 				t.Fatalf("usage request: exit=%d err=%v %s", code, err, &output)
 			}
 		}
-		probe([]int{200, 200, 429})
+		probe([]int{200})
+		if secure {
+			var detail authproxy.SessionDetail
+			if err := json.Unmarshal(console(t, "", "inspect", options.Name, "--json"), &detail); err != nil || !detail.MTLSBound || detail.Usage == nil || detail.Usage.Requests != 1 || detail.Usage.Policy.MaxRequests != 2 {
+				t.Fatalf("missing execution budget in proxy inspect: %v", err)
+			}
+			console(t, "", "disconnect", options.Name, "--yes", "--revision", detail.Revision)
+			command := exec.CommandContext(ctx, "python3", "-c", authProxyScreen+"\n"+authProxyProbe, binary, config, options.Name)
+			if output, err := command.CombinedOutput(); err != nil {
+				t.Fatalf("public TUI auth proxy review: %v\n%s", err, output)
+			}
+			probe([]int{401})
+			if stale := exec.CommandContext(ctx, binary, "--config", config, "proxy", "resume", options.Name, "--yes", "--revision", detail.Revision); stale.Run() == nil {
+				t.Fatal("CLI accepted a stale revision")
+			}
+			result := console(t, "resume "+options.Name+"\nyes\nexit\n", "console")
+			if !bytes.Contains(result, []byte("Applied resume")) {
+				t.Fatal("console could not resume the paused worker")
+			}
+			t.Log("verified: auth proxy CLI status, revoke, inspect, disconnect, dashboard review, pause, HTTP 401, stale revision rejection and console resume")
+		}
+		probe([]int{200, 429})
 		stats, err := proxy.UsageContext(ctx, options.Name)
 		if err != nil || stats.Requests != 2 || stats.Tokens != 10 || stats.Active != 0 || stats.Indeterminate {
 			t.Fatalf("usage snapshot: %+v %v", stats, err)

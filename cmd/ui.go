@@ -32,7 +32,7 @@ var uiCmd = &cobra.Command{
 			return fmt.Errorf("CLI launch configuration unavailable")
 		}
 		launcher := &sandboxux.CLILauncher{Executable: runtime.Executable, GlobalArgs: runtime.GlobalArgs, PassphraseFD: runtime.PassphraseFD, Config: managementConfig(), UserMode: viper.GetString("run.user")}
-		return ui.RunWithSandboxOptions(managementConfig(), path, store.Path, viper.GetString("run.agent_policy"), tasks, launcher)
+		return ui.RunWithSandboxOptions(managementConfig(), path, store.Path, viper.GetString("run.agent_policy"), tasks, launcher, proxyConsoleConnector("", ""))
 	},
 }
 

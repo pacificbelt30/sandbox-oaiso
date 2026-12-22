@@ -3,7 +3,6 @@ package cmd
 import (
 	"context"
 	"fmt"
-	"os"
 	"time"
 
 	"github.com/pacificbelt30/codex-dock/internal/authproxy"
@@ -14,7 +13,6 @@ import (
 	"github.com/pacificbelt30/codex-dock/internal/sandbox"
 	"github.com/pacificbelt30/codex-dock/pkg/cxd/credentialstore"
 	"github.com/spf13/cobra"
-	"github.com/spf13/viper"
 )
 
 func init() { rootCmd.AddCommand(newStatusCommand()) }
@@ -127,23 +125,13 @@ func profileStatus(ctx context.Context, report *diagnostics.Report, checkConnect
 }
 
 func proxyStatus(ctx context.Context, report *diagnostics.Report) {
-	secret := viper.GetString("proxy.admin_secret")
-	if value, ok := os.LookupEnv("CODEX_DOCK_PROXY_ADMIN_SECRET"); ok {
-		secret = value
-	}
-	secret, err := resolveProxyAdminSecret(secret, viper.GetString("proxy.admin_secret_file"))
+	c := configuredProxyClient()
+	secret, err := automaticProxyAdminSecret(c.adminURL, c.secret, c.file)
 	if err != nil {
 		report.Add("proxy", "", "Check the configured admin-secret file.", fmt.Errorf("proxy admin authority is unavailable"))
 		return
 	}
-	adminURL, containerURL := viper.GetString("proxy.admin_url"), viper.GetString("proxy.container_url")
-	if adminURL == "" {
-		adminURL = "http://127.0.0.1:18081"
-	}
-	if containerURL == "" {
-		containerURL = "http://codex-auth-proxy:18080"
-	}
-	proxy, err := authproxy.NewRemoteProxyContext(ctx, adminURL, containerURL, secret)
+	proxy, err := authproxy.NewRemoteProxyContext(ctx, c.adminURL, c.containerURL, secret)
 	if err != nil {
 		report.Add("proxy", "", "Run oaiso init for your selected agent; existing workers must be drained before recreating incompatible proxies.", fmt.Errorf("auth proxy is unavailable or incompatible"))
 		return
@@ -152,5 +140,5 @@ func proxyStatus(ctx context.Context, report *diagnostics.Report) {
 		report.Add("proxy", "", "Drain old workers/proxies, then initialize the selected profile.", fmt.Errorf("running proxy uses a different credential profile"))
 		return
 	}
-	report.Add("proxy", "worker-token enforcement is active; inference not tested", "", nil)
+	report.Add("proxy", "worker-token enforcement is active; inference not tested. See oaiso proxy status for sessions", "", nil)
 }

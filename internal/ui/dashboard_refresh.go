@@ -42,7 +42,7 @@ func loadDashboard(ctx context.Context, source dashboardSource) ([]sandbox.Worke
 
 // One reader owns refresh ordering. A single buffered request preserves the
 // latest user-triggered refresh while merging bursts with the periodic poll.
-func startDashboardRefresh(ctx context.Context, interval time.Duration, load func(context.Context) ([]sandbox.Worker, error), apply func([]sandbox.Worker), failed func(error)) (request func(), done <-chan struct{}) {
+func startDashboardRefresh[T any](ctx context.Context, interval time.Duration, load func(context.Context) (T, error), apply func(T), failed func(error)) (request func(), done <-chan struct{}) {
 	requests := make(chan struct{}, 1)
 	finished := make(chan struct{})
 	request = func() {
@@ -68,7 +68,7 @@ func startDashboardRefresh(ctx context.Context, interval time.Duration, load fun
 				return
 			}
 			probe, cancel := context.WithTimeout(ctx, 3*time.Second)
-			workers, err := load(probe)
+			result, err := load(probe)
 			cancel()
 			if ctx.Err() != nil {
 				return
@@ -76,7 +76,7 @@ func startDashboardRefresh(ctx context.Context, interval time.Duration, load fun
 			if err != nil {
 				failed(err)
 			} else {
-				apply(workers)
+				apply(result)
 			}
 		}
 	}()

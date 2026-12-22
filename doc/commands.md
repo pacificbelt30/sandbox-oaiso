@@ -33,7 +33,7 @@
 | [`oaiso exec`](commands/worker.md#oaiso-exec--既存ワーカーでの実行) | 既存ワーカーでコマンドを実行 | `--timeout`・`-i`・`--json` |
 | [`oaiso connect`](commands/worker.md#oaiso-connect--対話shellで接続) | 既存ワーカーへ別PTYで接続 | `--start`・`--shell`・`--workdir` |
 | [`oaiso wait`](commands/worker.md#oaiso-wait--終了待ち) | ワーカーの終了を待つ | 終了コード・`--timeout`・`--json` |
-| [`oaiso proxy`](commands/proxy.md) | Auth Proxy の管理 | build / run / serve / stop / rm |
+| [`oaiso proxy`](commands/proxy.md) | 認証プロキシの管理 | build / run / serve / stop / rm、未リリース（main）の [status / inspect / console / ui](commands/proxy.md#認証プロキシの状態とセッションを操作する) |
 | [`oaiso ps`](commands/worker.md#oaiso-ps--ワーカー一覧) | ワーカー一覧 | 実行中コンテナの表示 |
 | [`oaiso stop`](commands/worker.md#oaiso-stop--コンテナの停止) | コンテナの停止 | 単体・全停止 |
 | [`oaiso rm`](commands/worker.md#oaiso-rm--コンテナの削除) | コンテナの削除 | 停止済み・強制削除 |

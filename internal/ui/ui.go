@@ -9,6 +9,7 @@ import (
 	"github.com/pacificbelt30/codex-dock/internal/brokersettings"
 	"github.com/pacificbelt30/codex-dock/internal/diagnostics"
 	"github.com/pacificbelt30/codex-dock/internal/instanceux"
+	"github.com/pacificbelt30/codex-dock/internal/proxyconsole"
 	"github.com/pacificbelt30/codex-dock/internal/sandboxux"
 	"github.com/pacificbelt30/codex-dock/internal/taskboard"
 
@@ -34,10 +35,10 @@ func RunWithPolicyOptions(cfg sandbox.ManagerConfig, configPath, policyPath, pol
 }
 
 func RunWithTaskOptions(cfg sandbox.ManagerConfig, configPath, policyPath, policyOverride string, tasks *taskboard.Service) error {
-	return RunWithSandboxOptions(cfg, configPath, policyPath, policyOverride, tasks, nil)
+	return RunWithSandboxOptions(cfg, configPath, policyPath, policyOverride, tasks, nil, nil)
 }
 
-func RunWithSandboxOptions(cfg sandbox.ManagerConfig, configPath, policyPath, policyOverride string, tasks *taskboard.Service, launcher sandboxux.Launcher) error {
+func RunWithSandboxOptions(cfg sandbox.ManagerConfig, configPath, policyPath, policyOverride string, tasks *taskboard.Service, launcher sandboxux.Launcher, connectProxy proxyconsole.Connect) error {
 	app := tview.NewApplication()
 
 	// Include a network manager so deleting a worker also removes its per-worker
@@ -432,6 +433,14 @@ func RunWithSandboxOptions(cfg sandbox.ManagerConfig, configPath, policyPath, po
 				}
 				openDesktop(func() { desktop.openEgress(selected, names) })
 			}
+			return nil
+		case 'y', 'Y':
+			if connectProxy == nil {
+				footer.SetText("Use oaiso proxy ui to open the authentication proxy.")
+				return nil
+			}
+			selected, _ := model.Selected()
+			openDesktop(func() { desktop.openAuthProxy(connectProxy, selected.Name) })
 			return nil
 		case 'p', 'P':
 			if configPath != "" {

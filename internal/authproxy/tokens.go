@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/pacificbelt30/codex-dock/pkg/cxd/identity"
@@ -15,24 +16,39 @@ import (
 
 // tokenRecord holds a single issued token and its metadata.
 type tokenRecord struct {
-	Token            string
-	ContainerName    string
-	ExpiresAt        time.Time
-	IssuedAt         time.Time
-	Identity         identity.Identity
-	ModelPolicy      *identity.ModelPolicy
-	UsagePolicy      *identity.UsagePolicy
-	transportKeyHash string
-	usageKey         string
-	context          context.Context
-	cancel           context.CancelFunc
+	Token              string
+	ContainerName      string
+	ExpiresAt          time.Time
+	IssuedAt           time.Time
+	Identity           identity.Identity
+	ModelPolicy        *identity.ModelPolicy
+	UsagePolicy        *identity.UsagePolicy
+	transportKeyHash   string
+	transportExpiresAt time.Time
+	usageKey           string
+	context            context.Context
+	cancel             context.CancelFunc
+	// A console revision is independent of the bearer and changes even when a
+	// retained worker restores the same placeholder. Protected by Proxy.mu.
+	revision    string
+	paused      bool
+	resuming    bool
+	requests    atomic.Int64
+	inFlight    atomic.Int64
+	lastRequest atomic.Int64
 }
 
 func newTokenRecord(name, token string, ttl int) *tokenRecord {
 	now := time.Now()
 	expires := now.Add(time.Duration(ttl) * time.Second)
 	ctx, cancel := context.WithDeadline(context.Background(), expires)
-	return &tokenRecord{Token: token, ContainerName: name, ExpiresAt: expires, IssuedAt: now, context: ctx, cancel: cancel}
+	return &tokenRecord{Token: token, ContainerName: name, ExpiresAt: expires, IssuedAt: now, context: ctx, cancel: cancel, revision: rand.Text()}
+}
+
+// live is checked under Proxy.mu. Pausing cancels the current context while
+// retaining both indexes, so the placeholder cannot be rebound to another name.
+func (rec *tokenRecord) live(now time.Time) bool {
+	return rec != nil && !rec.paused && now.Before(rec.ExpiresAt) && rec.context != nil && rec.context.Err() == nil
 }
 
 // IssueToken creates and stores a short-lived token for a container.
@@ -144,16 +160,16 @@ func (p *Proxy) handleToken(w http.ResponseWriter, r *http.Request) {
 	}
 
 	token := r.Header.Get("X-Codex-Token")
-	if token == "" || !p.transportBound(r, token) {
+	if token == "" {
 		http.Error(w, "missing X-Codex-Token header", http.StatusUnauthorized)
 		return
 	}
 
 	p.mu.RLock()
-	found := p.tokensByValue[token]
+	found := p.liveWorkerLocked(r, token, time.Now())
 	p.mu.RUnlock()
 
-	if found == nil || time.Now().After(found.ExpiresAt) {
+	if found == nil {
 		http.Error(w, "token invalid or expired", http.StatusUnauthorized)
 		return
 	}
@@ -194,7 +210,12 @@ func (p *Proxy) handleToken(w http.ResponseWriter, r *http.Request) {
 
 func (p *Proxy) handleHealth(w http.ResponseWriter, r *http.Request) {
 	p.mu.RLock()
-	count := len(p.tokens)
+	now, count := time.Now(), 0
+	for _, rec := range p.tokens {
+		if rec.live(now) && rec.state(now, p.WorkerTransportEnabled()) == SessionActive {
+			count++
+		}
+	}
 	p.mu.RUnlock()
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(map[string]interface{}{

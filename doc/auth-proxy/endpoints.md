@@ -32,6 +32,8 @@
 | POST | `/admin/restore` | 保存済みplaceholderの復元 |
 | POST | `/admin/revoke` | トークン失効 |
 | GET | `/admin/mode` | 認証モードと対応能力 |
+| GET | `/admin/status` | 未リリース（main）。認証プロキシの設定と期限内のセッション |
+| GET / POST | `/admin/session` | 未リリース（main）。個別セッションの確認と変更 |
 
 - 独立profileでは、管理用 `/admin/mode` の `independent_profile` がtrueで、`X-Cxd-Auth-Profile` と `X-Cxd-Connection-Version` ヘッダーに名前と接続世代を返します。
 - `case_proxy` は外部ケース用であり、ローカルprofileではfalseです。
@@ -128,8 +130,8 @@ OAuthモードでは次の情報を返します。
 {"status": "ok", "active_tokens": 3}
 ```
 
-- プロキシプロセスの応答とメモリ上の登録数です。
-- 期限切れレコードの整理には間隔があるため、有効トークン数の厳密な保証や上流AIの疎通確認には使えません。
+- **未リリース（main）** の `active_tokens` は、一時停止中、期限切れ、必要なクライアント証明書が未登録または期限切れのセッションを除きます。旧版はメモリ上の登録数を数えます。
+- プロセスの応答を示します。上流 AI への疎通や利用枠は確認しません。
 
 ## 管理API
 
@@ -180,10 +182,32 @@ X-Proxy-Admin-Secret: <管理secret>
   "oauth_mode": true,
   "anthropic_available": false,
   "anthropic_oauth_mode": false,
-  "worker_token_auth": true
+  "worker_token_auth": true,
+  "session_control": true
 }
 ```
 
 - `worker_token_auth` はワーカーのAI経路認証を実装していることを示します。
 - 現行CLIはtrueでない旧プロキシを拒否します。
 - [プロキシを更新・再作成](../operations.md#cliプロキシを更新する)してからワーカーを作成してください。
+
+### 認証セッションの管理
+
+**未リリース（main）**。`session_control: true` は、認証用プロキシの独立した管理ポートで、管理用の秘密情報を設定した場合に返します。
+以下はそのポートだけで利用でき、すべての応答に `Cache-Control: no-store` が付きます。
+
+| リクエスト | 成功時の応答 |
+|---|---|
+| `GET /admin/status` | 200。取得時刻、認証方式、制限、ワーカー名順の `sessions` |
+| `GET /admin/session?container=demo` | 200。1 件の状態、期限、通信状況、モデル制限、設定時の利用枠と消費量 |
+| `POST /admin/session` | 204。確認済みのセッションを変更 |
+
+変更時は次の JSON で `container` と `revision` を取得時の値に置き換えます。`revision` は操作対象を識別する値で、ワーカーの認証には使えません。
+
+```json
+{"container":"demo","revision":"REVIEWED_REVISION","action":"pause"}
+```
+
+- `action` は `pause`、`resume`、`disconnect`、`revoke` のいずれかです。[操作の影響と確認方法](../commands/proxy.md#認証プロキシの状態とセッションを操作する)を参照してください。
+- 不正なクエリ、4 KiB を超える本文、項目の重複、未知の項目は 400 です。取得時に対象がなければ 404、変更時の期限切れ・世代不一致・操作拒否は 409 です。
+- 応答に API キー、OAuth トークン、ワーカーの短命トークン、秘密鍵は含めません。利用枠が有効でも読み取れない場合は `metered: true` のまま `usage` を省略します。

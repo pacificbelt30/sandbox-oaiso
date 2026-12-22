@@ -39,15 +39,20 @@ func (p *Proxy) workerRequest(r *http.Request, allowAPIKey bool) (*http.Request,
 			token = keys[0]
 		}
 	}
-	if token == "" || !p.transportBound(r, token) {
+	if token == "" {
 		return nil, nil, false
 	}
 	p.mu.RLock()
 	var lease context.Context
 	var policy *identity.ModelPolicy
 	var budget *tokenUsage
-	if rec := p.tokensByValue[token]; rec != nil && time.Now().Before(rec.ExpiresAt) && rec.context != nil && rec.context.Err() == nil && p.brokerProviderAllowed(rec.Identity.Provider, r.URL.Path) {
+	now := time.Now()
+	rec := p.liveWorkerLocked(r, token, now)
+	if rec != nil && p.brokerProviderAllowed(rec.Identity.Provider, r.URL.Path) {
 		lease = rec.context
+		rec.requests.Add(1)
+		rec.inFlight.Add(1)
+		rec.lastRequest.Store(now.UnixNano())
 		policy = rec.ModelPolicy
 		if rec.UsagePolicy != nil {
 			budget = &tokenUsage{key: rec.usageKey, policy: rec.UsagePolicy}
@@ -64,7 +69,12 @@ func (p *Proxy) workerRequest(r *http.Request, allowAPIKey bool) (*http.Request,
 	ctx, cancel := context.WithCancel(parent)
 	stop := context.AfterFunc(lease, cancel)
 	stopConnection := closeThrottledConnectionOnLeaseEnd(ctx, lease)
-	return r.WithContext(ctx), func() { stop(); stopConnection(); cancel() }, true
+	return r.WithContext(ctx), func() {
+		stop()
+		stopConnection()
+		cancel()
+		rec.inFlight.Add(-1)
+	}, true
 }
 
 func providerRouteAllowed(provider, path string) bool {

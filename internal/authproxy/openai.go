@@ -43,13 +43,13 @@ func (p *Proxy) handleOAuthTokenRefresh(w http.ResponseWriter, r *http.Request) 
 	// Codex CLI does not add custom headers when calling the refresh endpoint,
 	// so the token is passed as a query param when setting CODEX_REFRESH_TOKEN_URL_OVERRIDE.
 	cdxToken := r.URL.Query().Get("cdx")
-	if cdxToken == "" || !p.transportBound(r, cdxToken) {
+	if cdxToken == "" {
 		http.Error(w, "missing cdx param", http.StatusUnauthorized)
 		return
 	}
 
 	p.mu.RLock()
-	found := p.tokensByValue[cdxToken]
+	found := p.liveWorkerLocked(r, cdxToken, time.Now())
 	oauthMode := p.oauthCreds != nil
 	var lease context.Context
 	if found != nil {
@@ -57,7 +57,7 @@ func (p *Proxy) handleOAuthTokenRefresh(w http.ResponseWriter, r *http.Request) 
 	}
 	p.mu.RUnlock()
 
-	if found == nil || lease == nil || lease.Err() != nil || time.Now().After(found.ExpiresAt) || found.Identity.Provider == "anthropic" {
+	if found == nil || lease.Err() != nil || found.Identity.Provider == "anthropic" {
 		http.Error(w, "token invalid or expired", http.StatusUnauthorized)
 		return
 	}

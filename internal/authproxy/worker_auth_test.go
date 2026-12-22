@@ -159,7 +159,7 @@ func TestWorkerAPIRoutesRejectInvalidCredentialsBeforeUpstream(t *testing.T) {
 }
 
 func TestWorkerWebSocketLeaseEndsOnRevocationAndExpiry(t *testing.T) {
-	for _, reason := range []string{"revoke", "expire", "replace", "restore", "stop"} {
+	for _, reason := range []string{"revoke", "expire", "replace", "restore", "stop", Pause, Disconnect} {
 		t.Run(reason, func(t *testing.T) {
 			upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				c, b, err := w.(http.Hijacker).Hijack()
@@ -202,6 +202,12 @@ func TestWorkerWebSocketLeaseEndsOnRevocationAndExpiry(t *testing.T) {
 				t.Fatalf("upgrade=%d", response.StatusCode)
 			}
 			switch reason {
+			case Pause, Disconnect:
+				d, err := p.InspectSession(t.Context(), "worker")
+				if err != nil || d.InFlight != 1 || d.Requests != 1 {
+					t.Fatal("stream activity missing from proxy status", err)
+				}
+				changeSession(t, p, "worker", reason)
 			case "revoke":
 				p.RevokeToken("worker")
 			case "replace":

@@ -31,6 +31,8 @@
 | POST | `/admin/restore` | Restore saved placeholder |
 | POST | `/admin/revoke` | Revoke token |
 | GET | `/admin/mode` | Authentication modes and capability |
+| GET | `/admin/status` | Auth proxy settings and unexpired sessions (unreleased, main) |
+| GET / POST | `/admin/session` | Inspect or control a single session (unreleased, main) |
 
 - Independent profiles set `independent_profile` true and return their name and login generation in admin-only `X-Cxd-Auth-Profile` / `X-Cxd-Connection-Version` headers.
 - `case_proxy` denotes external cases and remains false for local profiles.
@@ -110,8 +112,8 @@ Errors: 400 for wrong mode or malformed request, 401 for invalid worker token, 4
 {"status": "ok", "active_tokens": 3}
 ```
 
-- The count is in-memory records, which can include expired records awaiting cleanup.
-- This is not a proof of token validity or upstream AI connectivity.
+- **Unreleased (main)**. `active_tokens` excludes paused and expired sessions as well as sessions missing a required, valid client certificate. Earlier versions count all in-memory records.
+- This checks process health. It does not test the upstream provider or budget.
 
 ## Admin API
 
@@ -155,10 +157,32 @@ Errors: 400 for wrong mode or malformed request, 401 for invalid worker token, 4
   "oauth_mode": true,
   "anthropic_available": false,
   "anthropic_oauth_mode": false,
-  "worker_token_auth": true
+  "worker_token_auth": true,
+  "session_control": true
 }
 ```
 
 - Current clients reject proxies without `worker_token_auth: true`.
 - Rebuild and recreate old proxies before creating workers.
 - See [operations](../../operations.md#cliプロキシを更新する) (Japanese).
+
+### Manage auth sessions
+
+**Unreleased (main)**. An auth proxy advertises `session_control: true` when it has a separate admin listener protected by an admin secret.
+The following operations are available only on that listener. All responses set `Cache-Control: no-store`.
+
+| Request | Success response |
+|---|---|
+| `GET /admin/status` | 200 with observation time, provider modes, limits and `sessions` sorted by worker name |
+| `GET /admin/session?container=demo` | 200 with state, expiry, activity, model policy and any configured usage budget and counters |
+| `POST /admin/session` | 204 after changing the reviewed session |
+
+Replace `container` and `revision` in this example with the values you reviewed. A revision identifies a session state and cannot authenticate a worker.
+
+```json
+{"container":"demo","revision":"REVIEWED_REVISION","action":"pause"}
+```
+
+- Set `action` to `pause`, `resume`, `disconnect` or `revoke`. See [effects and verification](../commands/proxy.md#inspect-and-control-auth-proxy-sessions).
+- Invalid session queries, bodies over 4 KiB, duplicate members or unknown fields return 400. Missing sessions return 404 on lookup. Expired sessions, stale revisions and refused actions return 409 on change.
+- Responses omit API keys, OAuth and worker tokens, and private keys. If usage counters cannot be read, the session keeps `metered: true` and omits `usage`.

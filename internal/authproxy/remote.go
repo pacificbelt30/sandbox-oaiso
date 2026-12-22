@@ -35,6 +35,7 @@ type RemoteProxy struct {
 	modelPolicyActive  bool
 	tokenModelPolicy   bool
 	tokenUsagePolicy   bool
+	sessionControl     bool
 	httpClient         *http.Client
 	adminSecretHeader  string
 }
@@ -46,10 +47,15 @@ func NewRemoteProxy(adminURL, containerURL, adminSecret string) (*RemoteProxy, e
 // NewRemoteProxyContext lets embedding callers cancel the initial mode probe.
 func NewRemoteProxyContext(ctx context.Context, adminURL, containerURL, adminSecret string) (*RemoteProxy, error) {
 	r := &RemoteProxy{
-		adminURL:          adminURL,
-		containerURL:      containerURL,
-		adminSecret:       adminSecret,
-		httpClient:        &http.Client{Timeout: 10 * time.Second},
+		adminURL:     adminURL,
+		containerURL: containerURL,
+		adminSecret:  adminSecret,
+		httpClient: &http.Client{
+			Timeout: 10 * time.Second,
+			// The admin header is scoped to the configured endpoint. Never
+			// resend it (or a management body) to a redirect target.
+			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+		},
 		adminSecretHeader: "X-Proxy-Admin-Secret",
 	}
 	mode, err := r.fetchMode(ctx)
@@ -79,6 +85,7 @@ func NewRemoteProxyContext(ctx context.Context, adminURL, containerURL, adminSec
 	r.modelPolicyActive = mode["model_policy_active"]
 	r.tokenModelPolicy = mode["token_model_policy"]
 	r.tokenUsagePolicy = mode["token_usage_policy"]
+	r.sessionControl = mode["session_control"]
 	return r, nil
 }
 
@@ -208,6 +215,12 @@ func (r *RemoteProxy) revokeIdentity(ctx context.Context, path string, body []by
 	return nil
 }
 
+type modeHTTPError int
+
+func (status modeHTTPError) Error() string {
+	return fmt.Sprintf("checking remote auth proxy mode failed: status %d", int(status))
+}
+
 func (r *RemoteProxy) fetchMode(ctx context.Context) (map[string]bool, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, r.adminURL+"/admin/mode", nil)
 	if err != nil {
@@ -222,7 +235,7 @@ func (r *RemoteProxy) fetchMode(ctx context.Context) (map[string]bool, error) {
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("checking remote auth proxy mode failed: status %d", resp.StatusCode)
+		return nil, modeHTTPError(resp.StatusCode)
 	}
 	var out map[string]bool
 	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {

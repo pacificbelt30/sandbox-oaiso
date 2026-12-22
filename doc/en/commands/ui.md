@@ -63,6 +63,7 @@ The `C`, `X`, `/`, `O`, and `V` instance actions are available in v0.0.6 and lat
 | `A` | Stop all running workers in the list |
 | `R` | Restart a stopped worker |
 | `E` | Fetch selected worker's proxy denial history |
+| `Y` | [Inspect the auth proxy](proxy.md#inspect-and-control-auth-proxy-sessions) and pause, resume, disconnect or revoke one session (unreleased, main) |
 | `P` | Open proxy settings |
 | `B` | Open credential broker settings |
 | `G` | Select, clone, edit, and review host agent policies (v0.0.7+) |

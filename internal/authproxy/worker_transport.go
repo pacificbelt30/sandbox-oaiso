@@ -3,14 +3,15 @@ package authproxy
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
 	"crypto/x509"
 	"encoding/json"
 	"encoding/pem"
 	"fmt"
-	"github.com/pacificbelt30/codex-dock/internal/strictjson"
 	"net/http"
 	"time"
 
+	"github.com/pacificbelt30/codex-dock/internal/strictjson"
 	"github.com/pacificbelt30/codex-dock/internal/workertransport"
 )
 
@@ -38,28 +39,34 @@ func (p *Proxy) WorkerTransport(_ context.Context, token string, ttl int) (worke
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	rec := p.tokensByValue[token]
-	if rec == nil || rec.transportKeyHash != "" || !time.Now().Before(rec.ExpiresAt) {
+	if !rec.live(time.Now()) || rec.transportKeyHash != "" {
 		return workertransport.Config{}, fmt.Errorf("worker token is inactive or already bound")
 	}
 	rec.transportKeyHash = workertransport.Binding(string(leaf.RawSubjectPublicKeyInfo))
+	rec.transportExpiresAt = leaf.NotAfter.UTC()
+	rec.revision = rand.Text()
 	return config, nil
 }
-func (p *Proxy) transportBound(r *http.Request, token string) bool {
-	if p.transportCA == nil {
-		return true
+
+// Authenticate the exact lease and its certificate under the same read lock.
+// A restore can reuse a placeholder, but must never reuse its previous key.
+func (p *Proxy) liveWorkerLocked(r *http.Request, token string, now time.Time) *tokenRecord {
+	rec := p.tokensByValue[token]
+	if !rec.live(now) {
+		return nil
 	}
-	if !workertransport.Bound(r.TLS, token) {
-		return false
+	if p.transportCA == nil {
+		return rec
+	}
+	if rec.transportKeyHash == "" || !workertransport.Bound(r.TLS, token) {
+		return nil
 	}
 	leaf := r.TLS.VerifiedChains[0][0]
-	now := time.Now()
-	if now.Before(leaf.NotBefore) || !now.Before(leaf.NotAfter) {
-		return false
+	if now.Before(leaf.NotBefore) || !now.Before(leaf.NotAfter) ||
+		rec.transportKeyHash != workertransport.Binding(string(leaf.RawSubjectPublicKeyInfo)) {
+		return nil
 	}
-	p.mu.RLock()
-	defer p.mu.RUnlock()
-	rec := p.tokensByValue[token]
-	return rec != nil && rec.transportKeyHash != "" && rec.transportKeyHash == workertransport.Binding(string(r.TLS.VerifiedChains[0][0].RawSubjectPublicKeyInfo))
+	return rec
 }
 func (p *Proxy) handleAdminTransport(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
