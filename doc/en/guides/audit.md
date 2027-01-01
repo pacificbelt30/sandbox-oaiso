@@ -12,7 +12,7 @@
 | Independent profiles | Create, OAuth refresh, encryption migration, key method changes | Profile root, `audit/` |
 | Embedded auth proxy | Proxy operations above | `Config.AuditDirectory`, otherwise `UsageStateDir/audit/`; no persistence when both are empty |
 
-**Unreleased (main)**. [Auth session operations](../commands/proxy.md#inspect-and-control-auth-proxy-sessions) use distinct `pause`, `resume`, `disconnect` and `revoke` actions. A successful `resume` records credential checks and approval. Revocation or replacement may still win before the change takes effect. Check the effective state with `proxy inspect`. Read these records with a matching version. Older readers reject unfamiliar action names.
+**Unreleased (main)**. [Auth session operations](../commands/proxy.md#inspect-and-control-auth-proxy-sessions) use distinct `pause`, `resume`, `disconnect` and `revoke` actions. A successful `resume` records credential checks and approval. Revocation or replacement may still win before the change takes effect. Check the effective state with `proxy inspect`.
 
 `proxy serve --audit-dir /absolute/path` explicitly selects a directory. Case proxies persist under `CaseProxyOptions.UsageStateDir/audit/`; OAuth refreshes through custom Stores are also recorded at the proxy boundary. Never share audit storage with workers. Hashing predictable IDs does not guarantee anonymity. Arbitrary guest commands and upstream processing are outside this audit's scope. Reasons are fixed codes such as `completed`, `failed`, `canceled`, `storage_full` and network denial codes. An `error` outcome is a failure response, not a guarantee of no state change.
 
@@ -27,6 +27,16 @@ oaiso audit --directory /absolute/path/audit > audit.json
 - Exit 0: sequence, hash chain and independently saved head agree; no pending intents.
 - Pending operations: JSON is emitted, then the command fails. Reconcile actual resource state before retrying.
 - Missing, partial or mismatched records fail validation; no automatic repair.
+
+## Rolling back the auth proxy
+
+**Unreleased (main)**. Older versions that do not recognize `pause`, `resume` or `disconnect` cannot verify or append to a journal containing those actions. Reusing that journal also prevents token issuance and restoration.
+
+1. Stop the affected auth proxy and archive its entire audit directory.
+2. Use a CLI that supports these actions to verify the archive with the command above. Confirm that verification succeeds and retain the archive.
+3. Start a new journal on the older version using an empty audit directory with the same owner and mode `0700`. Leave the usage ledger in place.
+
+## Capacity, failures and integrity
 
 | Condition | Behavior |
 |---|---|

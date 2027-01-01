@@ -77,7 +77,7 @@ bash install.sh --bundle /path/to/node-bundle --apply
 
 ```bash
 git clone https://github.com/pacificbelt30/sandbox-oaiso.git
-cd sandbox-oasis
+cd sandbox-oaiso
 ./scripts/install.sh
 ./scripts/install.sh --apply
 ```
