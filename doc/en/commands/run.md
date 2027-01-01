@@ -130,6 +130,7 @@ oaiso run --profile-size small --agent codex
 | `--force-recreate-proxy` | | `false` | Recreate the Auth Proxy when its credential state differs from the host even if workers are running (existing workers lose authentication) |
 | `--token-ttl` | | `3600` | Auth Proxy token TTL in seconds |
 | `--agents-md` | | | Path to `AGENTS.md` file |
+| `--terminal` | | `auto` | **Unreleased (main)**. Interactive Kata runs support [detach and reattach](worker.md) by default. `on` also enables interaction with an initial agent task. `off` uses the previous I/O behavior. One-shot commands, `--headless` and runc reject `on` |
 | `--detach` | `-d` | `false` | Run in background (no log output); the old `-D` still works |
 | `--parallel` | `-P` | `1` | Number of parallel workers |
 | `--shell` | `-s` | `false` | Start a raw (unauthenticated) shell, bypassing `entrypoint.sh` (debugging) |
@@ -365,6 +366,12 @@ oaiso run --parallel 2 --worktree --branch myfeature
 
 - The default node limit is 2 simultaneous workers.
 - Creates branches: `myfeature-1`, `myfeature-2`.
+
+**Unreleased (main)**. A foreground parallel launch with reconnectable terminals opens a tab for each primary terminal.
+
+1. Press `Ctrl+P` followed by `]` or `[` to select the next or previous VM. Check the worker ID at the top before typing.
+2. Press `Ctrl+P` then `n` to add a related shell on the selected VM. Use `Ctrl+P` then `Ctrl+Q` to detach just the current connection, or `Ctrl+P` then `d` to release all connections.
+3. When the foreground client observes the active primary exit, it removes that VM unless you used `--keep`. The other VMs keep running. Reconnect with [`oaiso attach`](worker.md). With `--detach`, connect to each VM individually after launch.
 
 ---
 

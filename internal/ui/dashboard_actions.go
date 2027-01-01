@@ -23,7 +23,7 @@ func dashboardActions(worker *sandbox.Worker, tasks bool) []dashboardAction {
 	if worker != nil {
 		switch worker.Status {
 		case "running":
-			items = append(items, runeAction("Connect to shell", "C · exit the shell to return here", 'c', true), runeAction("Browse workspace files", "F · view, upload or download files", 'f', true), runeAction("Workspace changes and export", "W · guest Git diff and selected artifacts", 'w', true), runeAction("Web previews", "U · authenticated localhost URLs", 'u', true), runeAction("Run a command", "X · execute in the selected sandbox", 'x', true))
+			items = append(items, runeAction("Connect to shell", "C · exit the shell to return here", 'c', true), runeAction("Browse workspace files", "F · view, upload or download files", 'f', true), runeAction("Workspace changes and export", "W · guest Git diff and selected artifacts", 'w', true), runeAction("Web previews", "U · authenticated localhost URLs", 'u', true), runeAction("Run a command", "X · execute in the selected sandbox", 'x', true), runeAction("Terminal sessions", "F3 · attach, observe or add a shell", '+', true))
 		case "exited", "stopped", "created":
 			items = append(items, runeAction("Start sandbox", "R · start the selected sandbox", 'r', true))
 			items = append(items, runeAction("Save recovery point…", "K · filtered rootfs and optional managed workspace", 'k', true))

@@ -58,6 +58,34 @@ oaiso ps -a --compare-snapshot ~/.local/state/oaiso/instances.json --format csv
 
 列は`change,id,name,field,before,after`です。属性の変更ごとに1行を出し、追加・削除は属性欄が空の1行です。変更がなければヘッダーだけを出します。通常の一覧CSVの列とは異なります。
 
+## 実行中の対話端末に戻る
+
+**未リリース（main）**。[Kataホストの準備](../setup.md)を済ませ、対応するワーカーイメージを使います。共有してよいプロジェクトで、AI認証と一般通信を無効にしたシェルを起動します。ゲストから現在のディレクトリのファイルを変更できます。
+
+```bash
+oaiso run --name work-a --agent shell --no-ai --no-internet --detach
+oaiso sessions work-a
+oaiso attach work-a
+```
+
+1. `sessions`に`primary`が`running`で表示されることを確認します。接続したシェルでコマンドを途中まで入力します。
+2. `Ctrl+P`を押して離し、続けて`Ctrl+Q`を押します。入力権を解放してホストに戻ります。`Ctrl+C`はゲストへ送ります。端末の接続が切れた場合もVMは動作を継続します。
+3. 別のVMが起動済みなら`oaiso attach work-b`で移れます。切断して`oaiso attach work-a`で戻ると、元の画面と入力途中の行が残っています。
+
+### 操作する端末を選ぶ
+
+| コマンド | 動作 |
+|---|---|
+| `oaiso sessions work-a --json` | 端末の完全ID、状態、サイズ、入力権の使用状況、閲覧数、関連シェルの親を取得 |
+| `oaiso attach work-a --observe` | メイン端末を閲覧。入力とサイズ変更は不可。各端末の操作は1接続、閲覧は8接続まで |
+| `oaiso shell work-a --shell bash --workdir /workspace` | 別のログインシェルを作成して接続。同じキーで切断可能。`--parent ID`で親を固定し、`--request-id ID`で同じ条件の作成要求を照合できる |
+| `oaiso attach work-a --session ID` | 完全IDを指定して関連シェルに戻る。`--observe`も指定可能 |
+| `oaiso sessions work-a --terminate ID` | 関連シェルを強制終了。未保存の作業が失われる可能性がある。メイン端末は指定不可 |
+
+関連シェルはVM・作業ファイル・権限を共有し、画面、入力、作業位置を個別に持ちます。メインシェルで`exit`するとVMが停止し、関連シェルもすべて終了します。例のVMを回収するには成果を保存し、稼働中なら`oaiso stop work-a`で停止してから`oaiso rm work-a`を実行します。
+
+認証Proxyを設定済みなら`oaiso run --name agent-a --agent codex --detach`で対話エージェントを起動できます。Claude Codeは`--agent claude`を指定します。前面で対話起動した`run`からも同じキーで切断できます。最初の前面起動中にメインの終了を確認した場合は、`--keep`がなければ通常どおり回収します。切断後に`attach`しても自動削除は行いません。再起動時の扱いや上限は[対話端末API](../development/terminal-session-api.md)を参照してください。端末のない既存ワーカーには`connect`で一時シェルを開けます。
+
 ## `oaiso connect` — 対話shellで接続
 
 利用可能：**v0.0.6以降**。

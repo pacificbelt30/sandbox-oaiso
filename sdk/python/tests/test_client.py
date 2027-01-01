@@ -163,3 +163,72 @@ class ClientContract(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TerminalContract(unittest.TestCase):
+    def test_connection_lifetime_and_input(self):
+        with Client(binary=BINARY) as client:
+            worker = client.launch({"RequestID": "worker", "ProjectDir": "/workspace", "Terminal": {}})
+            self.assertEqual(worker["ID"], "worker")
+            main, = client.list_sessions("worker")
+            args = ("worker", main["session_id"])
+            with client.attach(*args, "control") as owner:
+                with self.assertRaises(APIError) as caught:
+                    client.attach(*args, "control")
+                self.assertEqual(caught.exception.code, "busy")
+                with client.attach(*args, "observe") as viewer:
+                    for operation in (lambda: viewer.write_input(b"x"), lambda: viewer.resize(10, 5)):
+                        with self.assertRaises(APIError) as caught:
+                            operation()
+                        self.assertEqual(caught.exception.code, "permission_denied")
+                        self.assertFalse(caught.exception.requires_reconciliation)
+                    self.assertEqual(owner.write_input(b"x" * 65537), {"seq": 2, "accepted": 65537})
+                    self.assertEqual(viewer.read_frame(1000)["kind"], "patch")
+                    self.assertEqual(viewer.screen["cursor"], viewer.snapshot()["cursor"])
+                self.assertEqual(owner.resize(20, 6)["rows"], 6)
+                self.assertEqual(owner.read_frame()["kind"], "replace")
+                shell = client.create_shell_session(*args, "review")
+                self.assertEqual(shell, client.create_shell_session(*args, "review"))
+                self.assertEqual(shell["parent_session_id"], main["session_id"])
+                with client.attach("worker", shell["session_id"], "control") as child:
+                    self.assertEqual(child.write_input("確認".encode())["seq"], 1)
+            with client.attach("worker", shell["session_id"], "control") as next_connection:
+                self.assertIn("確認", next_connection.screen["lines"][0]["runs"][0]["text"])
+                client.terminate_session("worker", shell["session_id"])
+                self.assertEqual(next_connection.read_frame()["kind"], "exit")
+            self.assertFalse(client.get_session(*args)["has_controller"])
+            with self.assertRaises(APIError):
+                client.terminate_session(*args)
+
+    def test_old_input_cannot_reach_new_attachment(self):
+        with Client(binary=BINARY) as client:
+            client.list_sessions("worker")
+            owner = client.attach("worker", "primary", "control")
+            owner.write_input(b"first")
+            stale = {"attachment_id": owner.attachment_id, "seq": 1, "data": "eA=="}
+            with self.assertRaises(APIError) as caught:
+                client.call("write_input", stale)
+            self.assertEqual(caught.exception.code, "invalid_argument")
+            owner.detach()
+            with client.attach("worker", "primary", "control") as current:
+                with self.assertRaises(APIError) as caught:
+                    client.call("write_input", {**stale, "seq": 2})
+                self.assertEqual(caught.exception.code, "not_found")
+                self.assertFalse(caught.exception.requires_reconciliation)
+                client.detach(owner.attachment_id)
+                self.assertEqual(current.write_input(b"last")["seq"], 1)
+                self.assertEqual(current.snapshot()["lines"][0]["runs"][0]["text"], "firstlast")
+
+    def test_no_retry_after_lost_input_and_canceled_attach(self):
+        with Client(binary=BINARY) as client:
+            client.list_sessions("worker")
+            with self.assertRaises(APIError) as caught:
+                client.attach("worker", "block", "control", timeout=0.02)
+            self.assertEqual(caught.exception.code, "deadline_exceeded")
+            with client.attach("worker", "primary", "control") as owner:
+                for data in [b"lost-input", b"other"]:
+                    with self.assertRaises(APIError) as caught:
+                        owner.write_input(data)
+                    self.assertEqual(caught.exception.code, "outcome_unknown")
+                    self.assertTrue(caught.exception.requires_reconciliation)
+                self.assertEqual(owner.read_frame()["kind"], "idle")

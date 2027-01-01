@@ -31,6 +31,7 @@ import (
 	"github.com/pacificbelt30/codex-dock/internal/launchtiming"
 	"github.com/pacificbelt30/codex-dock/internal/managedworkspace"
 	"github.com/pacificbelt30/codex-dock/internal/network"
+	"github.com/pacificbelt30/codex-dock/internal/terminal"
 	"github.com/pacificbelt30/codex-dock/internal/workerpolicy"
 	"github.com/pacificbelt30/codex-dock/internal/workertransport"
 )
@@ -80,6 +81,8 @@ type Manager struct {
 	guardMu               sync.Mutex
 	attachMu              sync.Mutex
 	attachments           map[string]chan struct{}
+	terminals             map[*Attachment]struct{}
+	terminalsClosed       bool
 	stateDir              string
 	execProbe             func(context.Context, string, []string) ([]byte, error)
 }
@@ -112,13 +115,14 @@ func NewManager(cfg ManagerConfig) (*Manager, error) {
 }
 
 func (m *Manager) Close() error {
+	termErr := m.closeTerminals()
 	m.guardMu.Lock()
 	defer m.guardMu.Unlock()
 	var err error
 	if closer, ok := m.guard.(io.Closer); ok {
 		err = closer.Close()
 	}
-	return errors.Join(err, m.cli.Close())
+	return errors.Join(termErr, err, m.cli.Close())
 }
 
 // Run creates and starts a sandboxed Codex container.
@@ -130,6 +134,19 @@ func (m *Manager) Run(opts RunOptions) (containerID string, runErr error) {
 // Failure cleanup uses its own bounded context so cancellation cannot leave
 // the worker running merely because the caller stopped waiting.
 func (m *Manager) RunContext(parent context.Context, opts RunOptions) (containerID string, runErr error) {
+	if opts.Terminal != nil {
+		if opts.Runtime == RuntimeRunc || opts.authenticationSession || opts.Agent == AgentNone && opts.ExecCmd != "" {
+			return "", fmt.Errorf("%w: a persistent terminal requires an interactive Kata worker", terminal.Invalid)
+		}
+		size, err := terminal.Size(*opts.Terminal).Initial()
+		if err != nil {
+			return "", err
+		}
+		opts.Terminal = (*terminal.TerminalOptions)(&size)
+		if err = m.checkTerminal(parent); err != nil {
+			return "", err
+		}
+	}
 	if opts.ManagedWorkspace != "" {
 		if len(opts.Filesystem.DenyRead)+len(opts.Filesystem.DenyWrite) > 0 {
 			return "", fmt.Errorf("managed workspace cannot validate per-path filesystem masks without opening guest data on the host; use whole-workspace --read-only or a shared/copied host workspace")
@@ -613,12 +630,15 @@ func (m *Manager) RunContext(parent context.Context, opts RunOptions) (container
 		Env:          env,
 		WorkingDir:   "/workspace",
 		Labels:       labels,
-		Tty:          !opts.Detach,
-		OpenStdin:    !opts.Detach,
-		AttachStdin:  !opts.Detach,
-		AttachStdout: !opts.Detach,
-		AttachStderr: !opts.Detach,
+		Tty:          !opts.Detach || opts.Terminal != nil,
+		OpenStdin:    !opts.Detach || opts.Terminal != nil,
+		AttachStdin:  !opts.Detach && opts.Terminal == nil,
+		AttachStdout: !opts.Detach && opts.Terminal == nil,
+		AttachStderr: !opts.Detach && opts.Terminal == nil,
 		User:         opts.ContainerUser,
+	}
+	if opts.Terminal != nil {
+		labels[terminal.Label] = fmt.Sprintf("%dx%d", opts.Terminal.Cols, opts.Terminal.Rows)
 	}
 	if opts.authenticationSession {
 		if err := configureAuthenticationSession(containerConfig, hostConfig, opts, m.httpProxyURL); err != nil {
@@ -697,7 +717,13 @@ func (m *Manager) RunContext(parent context.Context, opts RunOptions) (container
 			return "", err
 		}
 		launchtiming.Next(ctx, "bootstrap_release")
-		if !opts.Detach {
+		var ref terminal.SessionRef
+		if opts.Terminal != nil {
+			ref, err = m.pendingTerminal(ctx, resp.ID)
+			if err != nil {
+				return "", err
+			}
+		} else if !opts.Detach {
 			if width, height, ok := localTerminalSize(os.Stdin); ok {
 				if err := m.cli.ContainerResize(ctx, resp.ID, container.ResizeOptions{Width: width, Height: height}); err != nil {
 					return "", fmt.Errorf("setting initial worker terminal size: %w", err)
@@ -710,6 +736,11 @@ func (m *Manager) RunContext(parent context.Context, opts RunOptions) (container
 		if _, err = m.execTrusted(ctx, resp.ID, []string{guestGuard, "release", allocation}); err != nil {
 			return "", err
 		}
+		if opts.Terminal != nil {
+			if err = m.activateTerminal(ctx, ref); err != nil {
+				return "", err
+			}
+		}
 	}
 
 	launchtiming.Next(ctx, "environment_readiness")
@@ -718,7 +749,7 @@ func (m *Manager) RunContext(parent context.Context, opts RunOptions) (container
 			return "", err
 		}
 	}
-	if !opts.Detach {
+	if !opts.Detach && opts.Terminal == nil {
 		// Keep final output alive until Wait returns, including fast commands.
 		done := make(chan struct{})
 		m.attachMu.Lock()
@@ -783,6 +814,15 @@ func (m *Manager) StartContext(parent context.Context, containerID string) (star
 		return fmt.Errorf("worker is quarantined; create a new worker to apply the new policy")
 	}
 	kata := v.Config.Labels[labelIsolation] == RuntimeKata
+	hasTerminal := v.Config.Labels[terminal.Label] != ""
+	if hasTerminal {
+		if !kata {
+			return terminal.Denied
+		}
+		if err = m.checkTerminal(ctx); err != nil {
+			return err
+		}
+	}
 	if kata {
 		if err = m.CheckRuntime(ctx, RunOptions{Runtime: RuntimeKata, KataRuntime: v.Config.Labels[labelRuntime]}); err != nil {
 			return err
@@ -871,8 +911,20 @@ func (m *Manager) StartContext(parent context.Context, containerID string) (star
 		if err = m.captureWorkspaceBaseline(ctx, v.ID); err != nil {
 			return err
 		}
+		var ref terminal.SessionRef
+		if hasTerminal {
+			ref, err = m.pendingTerminal(ctx, v.ID)
+			if err != nil {
+				return err
+			}
+		}
 		if _, err = m.execTrusted(ctx, v.ID, []string{guestGuard, "release", v.Config.Labels[labelAllocation]}); err != nil {
 			return err
+		}
+		if hasTerminal {
+			if err = m.activateTerminal(ctx, ref); err != nil {
+				return err
+			}
 		}
 	}
 	if readyPath != "" {

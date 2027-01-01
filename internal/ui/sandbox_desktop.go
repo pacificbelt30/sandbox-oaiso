@@ -245,7 +245,7 @@ func (d *sandboxDesktop) createFormSpec(profiles []kataguard.ResourceProfile, st
 	}
 	supervise := false
 	form := tview.NewForm()
-	form.AddInputField("Name (optional)", spec.Name, 42, nil, func(v string) { spec.Name = v }).AddInputField("Project /workspace", spec.Project, 56, nil, func(v string) { spec.Project = v; spec.CloneRevision = "" }).AddInputField("Image (blank: defaults)", spec.Image, 48, nil, func(v string) { spec.Image = v }).AddTextArea("Command (blank: keep alive)", spec.Command, 56, 3, 32768, func(v string) { spec.Command = v })
+	form.AddInputField("Name (optional)", spec.Name, 42, nil, func(v string) { spec.Name = v }).AddInputField("Project /workspace", spec.Project, 56, nil, func(v string) { spec.Project = v; spec.CloneRevision = "" }).AddInputField("Image (blank: defaults)", spec.Image, 48, nil, func(v string) { spec.Image = v }).AddTextArea("Command (blank: shell)", spec.Command, 56, 3, 32768, func(v string) { spec.Command = v })
 	labels := []string{"Host/project default"}
 	profileIndex := 0
 	for i, p := range profiles {
@@ -446,7 +446,7 @@ func launchReview(s sandboxux.LaunchSpec, storage string) string {
 	}
 	command := s.Command
 	if command == "" {
-		command = "persistent sandbox; use C on the instance list to open a shell"
+		command = "interactive shell · F3 to reconnect · exiting the main shell stops the VM"
 	}
 	profile := s.Profile
 	if profile == "" {

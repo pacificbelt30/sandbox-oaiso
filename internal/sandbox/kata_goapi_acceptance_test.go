@@ -16,6 +16,7 @@ import (
 	"github.com/containerd/errdefs"
 	"github.com/docker/docker/api/types/container"
 	dockernetwork "github.com/docker/docker/api/types/network"
+	"github.com/docker/docker/client"
 	"github.com/docker/docker/pkg/stdcopy"
 	"github.com/pacificbelt30/codex-dock/internal/auditlog"
 	"github.com/pacificbelt30/codex-dock/internal/engine"
@@ -25,6 +26,93 @@ import (
 	"github.com/pacificbelt30/codex-dock/pkg/cxd/credentialstore"
 	"github.com/pacificbelt30/codex-dock/pkg/cxd/identity"
 )
+
+// Register only resources created by this test for cleanup. Agent terminal
+// tests use the same offline credential service and proxy as the public API.
+func kataAPINode(t *testing.T, ctx context.Context) *client.Client {
+	t.Helper()
+	node, err := engine.NewClient()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { node.Close() })
+	if _, err := node.NetworkInspect(ctx, network.EgressNetworkName, dockernetwork.InspectOptions{}); errdefs.IsNotFound(err) {
+		t.Cleanup(func() {
+			clean, stop := context.WithTimeout(context.Background(), 30*time.Second)
+			defer stop()
+			if err := node.NetworkRemove(clean, network.EgressNetworkName); err != nil && !errdefs.IsNotFound(err) {
+				t.Error(err)
+			}
+		})
+	} else if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := node.Ping(ctx); err != nil {
+		t.Fatalf("real Kata node required: %v", err)
+	}
+	return node
+}
+
+func kataCaseOptions(t *testing.T, ctx context.Context, proxyImage, dir, adminSecret string, store *kataCaseStore) cxd.Options {
+	t.Helper()
+	caseID := store.id
+	if err := os.Chmod(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	socket := filepath.Join(dir, "store.sock")
+	storeCtx, stop := context.WithCancel(ctx)
+	done := make(chan error, 1)
+	go func() { done <- credentialstore.Serve(storeCtx, socket, caseID, store) }()
+	t.Cleanup(func() {
+		stop()
+		if err := <-done; err != nil {
+			t.Error(err)
+		}
+	})
+	for attempts := 0; ; attempts++ {
+		if info, err := os.Stat(socket); err == nil && info.Mode().Perm() == 0600 {
+			break
+		}
+		if attempts == 100 {
+			t.Fatal("credential fixture did not start")
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	storeClient, err := credentialstore.NewUnixClient(socket)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := storeClient.Load(ctx, "another-case"); !errors.Is(err, credentialstore.ErrNotFound) {
+		t.Fatalf("cross-case store load: %v", err)
+	}
+	if _, err := storeClient.SaveRefresh(ctx, "another-case", "1", "openai", credentialstore.Credentials{}); !errors.Is(err, credentialstore.ErrNotFound) {
+		t.Fatalf("cross-case store update: %v", err)
+	}
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	port := listener.Addr().(*net.TCPAddr).Port
+	listener.Close()
+	t.Cleanup(func() {
+		clean, stop := context.WithTimeout(context.Background(), 30*time.Second)
+		defer stop()
+		if err := cxd.RemoveCaseProxy(clean, "", caseID, caseID); err != nil {
+			t.Error(err)
+		}
+	})
+	proxyOptions := cxd.CaseProxyOptions{Image: proxyImage, Name: caseID, CaseID: caseID, StoreSocket: socket, UsageStateDir: filepath.Join(dir, "usage"), AdminPort: port, AdminSecret: adminSecret, NetworkResources: cxd.ProxyResourceLimits{MaxConnections: 64, MaxConnectionsPerSource: 8, BytesPerSecond: 1 << 20}}
+	proxy, err := cxd.EnsureCaseProxy(ctx, proxyOptions)
+	if err != nil {
+		t.Fatal(err)
+	}
+	changedProxy := proxyOptions
+	changedProxy.NetworkResources.MaxConnectionsPerSource = 9
+	if _, err := cxd.EnsureCaseProxy(ctx, changedProxy); err == nil {
+		t.Fatal("changed proxy resource limits silently reused")
+	}
+	return cxd.Options{ProxyAdminURL: proxy.AdminURL, ProxyContainerURL: proxy.ContainerURL, ProxyAdminSecret: adminSecret, StateDir: filepath.Join(dir, "state")}
+}
 
 // This runs in the same disposable Linux/KVM node as the CLI acceptance suite.
 // The credential fixtures are deliberately invalid; no external AI is contacted.
@@ -47,25 +135,7 @@ func TestKataGoAPI(t *testing.T) {
 	if proxyImage == "" {
 		proxyImage = "codex-dock-proxy:latest"
 	}
-	node, err := engine.NewClient()
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { node.Close() })
-	if _, err := node.NetworkInspect(ctx, network.EgressNetworkName, dockernetwork.InspectOptions{}); errdefs.IsNotFound(err) {
-		t.Cleanup(func() {
-			clean, stop := context.WithTimeout(context.Background(), 30*time.Second)
-			defer stop()
-			if err := node.NetworkRemove(clean, network.EgressNetworkName); err != nil && !errdefs.IsNotFound(err) {
-				t.Error(err)
-			}
-		})
-	} else if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := node.Ping(ctx); err != nil {
-		t.Fatalf("real Kata node required: %v", err)
-	}
+	node := kataAPINode(t, ctx)
 	verifier, err := kataguard.Connect(engine.Socket(), "unix://"+engine.Socket())
 	if err != nil {
 		t.Fatal(err)
@@ -93,62 +163,7 @@ func TestKataGoAPI(t *testing.T) {
 		secrets = append(secrets, key, access, refresh)
 		store := &kataCaseStore{id: caseID, creds: credentialstore.Credentials{Version: "1", ConnectionVersion: "1", OpenAIAPIKey: key, AnthropicOAuth: &credentialstore.AnthropicOAuth{AccessToken: access, RefreshToken: refresh, ExpiresAt: time.Now().Add(time.Hour).UnixMilli()}}}
 		dir := t.TempDir()
-		if err := os.Chmod(dir, 0700); err != nil {
-			t.Fatal(err)
-		}
-		socket := filepath.Join(dir, "store.sock")
-		storeCtx, stop := context.WithCancel(ctx)
-		done := make(chan error, 1)
-		go func() { done <- credentialstore.Serve(storeCtx, socket, caseID, store) }()
-		t.Cleanup(func() {
-			stop()
-			if err := <-done; err != nil {
-				t.Error(err)
-			}
-		})
-		for attempts := 0; ; attempts++ {
-			if info, err := os.Stat(socket); err == nil && info.Mode().Perm() == 0600 {
-				break
-			}
-			if attempts == 100 {
-				t.Fatal("credential fixture did not start")
-			}
-			time.Sleep(20 * time.Millisecond)
-		}
-		storeClient, err := credentialstore.NewUnixClient(socket)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if _, err := storeClient.Load(ctx, "another-case"); !errors.Is(err, credentialstore.ErrNotFound) {
-			t.Fatalf("cross-case store load: %v", err)
-		}
-		if _, err := storeClient.SaveRefresh(ctx, "another-case", "1", "openai", credentialstore.Credentials{}); !errors.Is(err, credentialstore.ErrNotFound) {
-			t.Fatalf("cross-case store update: %v", err)
-		}
-		listener, err := net.Listen("tcp", "127.0.0.1:0")
-		if err != nil {
-			t.Fatal(err)
-		}
-		port := listener.Addr().(*net.TCPAddr).Port
-		listener.Close()
-		t.Cleanup(func() {
-			clean, stop := context.WithTimeout(context.Background(), 30*time.Second)
-			defer stop()
-			if err := cxd.RemoveCaseProxy(clean, "", caseID, caseID); err != nil {
-				t.Error(err)
-			}
-		})
-		proxyOptions := cxd.CaseProxyOptions{Image: proxyImage, Name: caseID, CaseID: caseID, StoreSocket: socket, UsageStateDir: filepath.Join(dir, "usage"), AdminPort: port, AdminSecret: prefix + "-private-admin-secret", NetworkResources: cxd.ProxyResourceLimits{MaxConnections: 64, MaxConnectionsPerSource: 8, BytesPerSecond: 1 << 20}}
-		proxy, err := cxd.EnsureCaseProxy(ctx, proxyOptions)
-		if err != nil {
-			t.Fatal(err)
-		}
-		changedProxy := proxyOptions
-		changedProxy.NetworkResources.MaxConnectionsPerSource = 9
-		if _, err := cxd.EnsureCaseProxy(ctx, changedProxy); err == nil {
-			t.Fatal("changed proxy resource limits silently reused")
-		}
-		opts := cxd.Options{ProxyAdminURL: proxy.AdminURL, ProxyContainerURL: proxy.ContainerURL, ProxyAdminSecret: prefix + "-private-admin-secret", StateDir: filepath.Join(dir, "state")}
+		opts := kataCaseOptions(t, ctx, proxyImage, dir, prefix+"-private-admin-secret", store)
 		api, err := cxd.Open(ctx, opts)
 		if err != nil {
 			t.Fatal(err)
@@ -175,6 +190,9 @@ func TestKataGoAPI(t *testing.T) {
 		}
 		id := identity.Identity{CaseID: caseID, RunID: "run", ConnectionVersion: "1", Provider: "openai"}
 		req := cxd.LaunchRequest{RequestID: caseID, ProjectDir: t.TempDir(), Image: image, Profile: profile, NoInternet: true, Identity: id, User: fmt.Sprintf("%d:%d", os.Getuid(), os.Getgid())}
+		if i == 1 {
+			req.Terminal = &cxd.TerminalOptions{}
+		}
 		// A canceled call must not allocate a worker or claim a request.
 		canceled, stopCanceled := context.WithCancel(ctx)
 		stopCanceled()
@@ -278,7 +296,35 @@ func TestKataGoAPI(t *testing.T) {
 		}
 		status, statusErr := reconnect.Request(ctx, req.RequestID)
 		replay, replayErr := reconnect.Launch(ctx, req)
+		sessions, listErr := api.ListSessions(ctx, worker.ID)
+		if listErr != nil || req.Terminal == nil && len(sessions) != 0 || req.Terminal != nil && len(sessions) != 1 {
+			_ = reconnect.Close()
+			t.Fatalf("terminal selection: %+v, %v", sessions, listErr)
+		}
+		if req.Terminal != nil {
+			attachment, screen, err := reconnect.Attach(ctx, sessions[0].Ref(), cxd.AttachOptions{Mode: cxd.Control})
+			if err != nil || screen.Cols != 80 || screen.Rows != 24 {
+				_ = reconnect.Close()
+				t.Fatalf("reconnected terminal: %v", err)
+			}
+			awaitTerminalText(t, ctx, attachment, "starting interactive shell")
+			explicit := req
+			explicit.Terminal = &cxd.TerminalOptions{Cols: 80, Rows: 24}
+			if same, err := api.Launch(ctx, explicit); err != nil || same.ID != worker.ID {
+				t.Fatalf("default and explicit sizes should match: %v", err)
+			}
+			explicit.Terminal = nil
+			if _, err := api.Launch(ctx, explicit); !errors.Is(err, cxd.ErrConflict) {
+				t.Fatalf("removed terminal on replay: %v", err)
+			}
+		}
 		reconnect.Close()
+		if req.Terminal != nil {
+			view, err := api.GetSession(ctx, sessions[0].Ref())
+			if err != nil || view.HasController || view.State != "running" {
+				t.Fatalf("client close did not release only the controller: %+v, %v", view, err)
+			}
+		}
 		if statusErr != nil || replayErr != nil || status.State != "complete" || status.WorkerID != worker.ID || replay.ID != worker.ID {
 			t.Fatalf("reconnect reconciliation failed: %v %v %+v", statusErr, replayErr, status)
 		}

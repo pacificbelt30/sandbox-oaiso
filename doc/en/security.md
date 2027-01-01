@@ -95,6 +95,14 @@
 
 [Measurement guide](performance.md)
 
+### Interactive terminal access and screen data
+
+**Unreleased (main)**. When embedding the [terminal API](development/terminal-session-api.md), authorize screen access, input, and related shell creation and termination separately for each user.
+
+- `observe` blocks input and resize on that connection. Anyone with direct access to the management socket can open other connections and execute commands.
+- Screens and updates may contain commands and confidential data. Guest output may also appear in the existing primary terminal log. Keep screens and keystrokes out of application diagnostics.
+- Related shells use the same VM permissions and mounts. Work and writes to shared host files can continue after detaching. End the relevant shell or stop the VM to stop that work.
+
 ## Limits
 
 ### Communication and authorization

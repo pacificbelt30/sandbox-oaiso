@@ -110,16 +110,17 @@ func Open(ctx context.Context, opts Options) (*Client, error) {
 
 func (c *Client) Close() error { return errors.Join(c.manager.Close(), c.node.Close()) }
 
-// LaunchRequest describes one worker. An image must already be built or
-// imported into the dedicated node. Agent may be "codex" or "claude"; when
-// empty the worker stays idle so the product can call Exec repeatedly.
 type FilesystemPolicy = workerpolicy.Filesystem
 type LifecyclePolicy = workerpolicy.Lifecycle
 type EnvironmentPolicy = workerpolicy.Environment
 
 type Compatibility = sandbox.Compatibility
 
+// LaunchRequest describes a worker using an image already built or imported
+// into the dedicated node. Agent selects "codex" or "claude". An empty Agent
+// starts a shell if Terminal is present and an idle worker otherwise.
 type LaunchRequest struct {
+	Terminal      *TerminalOptions  `json:",omitempty"`
 	Compatibility Compatibility     `json:",omitzero"`
 	Filesystem    FilesystemPolicy  `json:",omitzero"`
 	Lifecycle     LifecyclePolicy   `json:",omitzero"`
@@ -194,6 +195,9 @@ func (c *Client) Create(ctx context.Context, req LaunchRequest) (Worker, error) 
 }
 
 func (c *Client) launch(ctx context.Context, req LaunchRequest, createOnly bool) (Worker, error) {
+	if err := c.normalizeTerminal(&req); err != nil {
+		return Worker{}, err
+	}
 	if _, err := workerpolicy.AgentStateBytes(req.AgentStateSize); err != nil {
 		return Worker{}, err
 	}
@@ -367,6 +371,7 @@ func (c *Client) launch(ctx context.Context, req LaunchRequest, createOnly bool)
 	}
 	defer func() { _ = mgr.Close() }()
 	launch := sandbox.RunOptions{
+		Terminal:      req.Terminal,
 		CreateOnly:    createOnly,
 		Compatibility: req.Compatibility, Filesystem: req.Filesystem, Lifecycle: req.Lifecycle, Environment: req.Environment, CloneDir: req.CloneDir,
 		ProjectDir: req.ProjectDir, Image: req.Image, ResourceProfile: req.Profile, Runtime: req.Runtime,
@@ -383,7 +388,7 @@ func (c *Client) launch(ctx context.Context, req LaunchRequest, createOnly bool)
 	for _, mount := range req.Mounts {
 		launch.Mounts = append(launch.Mounts, sandbox.MountSpec{Source: mount.Source, Target: mount.Target, ReadOnly: mount.ReadOnly})
 	}
-	if req.Agent == "" {
+	if req.Agent == "" && req.Terminal == nil {
 		launch.ExecCmd = "exec sleep infinity"
 	}
 	launchtiming.Next(ctx, "workspace_setup")

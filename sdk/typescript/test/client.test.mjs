@@ -116,3 +116,66 @@ test('binary files, job offsets, checkpoints and uncertain job start', async t =
  await c.removeCheckpoint(saved.id);
  assert.throws(() => c.writeFile('worker','binary',Buffer.alloc(512*1024+1)),e => e.code==='invalid_argument');
 });
+
+test('terminal control, observation, paste chunks and retained shells', async t => {
+  const c = await open(); t.after(() => c.close());
+  const worker = await c.launch({RequestID: 'worker', ProjectDir: '/workspace', Terminal: {}});
+  const [main] = await c.listSessions(worker.ID);
+  const args = [worker.ID, main.session_id];
+  const a = await c.attach(...args, 'control');
+  await assert.rejects(c.attach(...args, 'control'), e => e.code === 'busy');
+  const v = await c.attach(...args, 'observe');
+  await assert.rejects(v.writeInput(Buffer.from('x')), e => e.code === 'permission_denied' && !e.requiresReconciliation);
+  await assert.rejects(v.resize(40, 10), e => e.code === 'permission_denied' && !e.requiresReconciliation);
+  const writes = await Promise.all([a.writeInput(Buffer.alloc(65537, 97)), a.writeInput(Buffer.from('x'))]);
+  assert.deepEqual(writes.map(w => w.seq), [2, 3]);
+  assert.equal(writes[0].accepted, 65537);
+  assert.equal((await v.readFrame(1000)).kind, 'patch');
+  assert.equal(v.screen.cursor, (await v.snapshot()).cursor);
+  await v.detach();
+  assert.equal((await a.resize(20, 6)).rows, 6);
+  assert.equal((await a.readFrame()).kind, 'replace');
+  const shell = await c.createShellSession(...args, 'review');
+  assert.deepEqual(shell, await c.createShellSession(...args, 'review'));
+  assert.equal(shell.parent_session_id, main.session_id);
+  const child = await c.attach(worker.ID, shell.session_id, 'control');
+  assert.equal((await child.writeInput(Buffer.from('確認'))).seq, 1);
+  await a.close(); await child.close();
+  const again = await c.attach(worker.ID, shell.session_id, 'control');
+  assert.ok(again.screen.lines[0].runs[0].text.includes('確認'));
+  await c.terminateSession(worker.ID, shell.session_id);
+  assert.equal((await again.readFrame()).kind, 'exit');
+  assert.equal((await c.getSession(...args)).has_controller, false);
+  await assert.rejects(c.terminateSession(...args), e => e.code === 'invalid_argument');
+});
+
+test('duplicate and stale input cannot reach a new attachment', async t => {
+  const c = await open(); t.after(() => c.close());
+  await c.listSessions('worker');
+  const owner = await c.attach('worker', 'primary', 'control');
+  await owner.writeInput(Buffer.from('first'));
+  const stale = {attachment_id: owner.attachmentID, seq: 1, data: 'eA=='};
+  await assert.rejects(c.call('write_input', stale), e => e.code === 'invalid_argument');
+  await owner.detach();
+  const current = await c.attach('worker', 'primary', 'control');
+  await assert.rejects(c.call('write_input', {...stale, seq: 2}), e => e.code === 'not_found' && !e.requiresReconciliation);
+  await c.detach({attachment_id: owner.attachmentID});
+  assert.equal((await current.writeInput(Buffer.from('last'))).seq, 1);
+  assert.equal((await current.snapshot()).lines[0].runs[0].text, 'firstlast');
+  await current.close();
+});
+
+test('attachment abort and uncertain input do not replay bytes', async t => {
+  const c = await open(); t.after(() => c.close());
+  await c.listSessions('worker');
+  const controller = new AbortController();
+  const pending = c.attach('worker', 'block', 'control', {signal: controller.signal});
+  controller.abort();
+  await assert.rejects(pending, e => e.code === 'canceled');
+  const a = await c.attach('worker', 'primary', 'control');
+  for (const data of ['lost-input', 'other']) {
+    await assert.rejects(a.writeInput(Buffer.from(data)), e => e.code === 'outcome_unknown' && e.requiresReconciliation);
+  }
+  assert.equal((await a.readFrame()).kind, 'idle');
+  await a.close();
+});

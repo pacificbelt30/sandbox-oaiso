@@ -34,8 +34,11 @@ func newDashboardViews() dashboardViews {
 	return dashboardViews{header: header, table: table, detail: detail, footer: footer, filter: filter, actions: tview.NewButton("Actions F2"), layout: &dashboardLayout{}}
 }
 
-func dashboardHelp(_ bool) string {
-	return "[yellow]N[-] New  [yellow]J[-] Jobs  [yellow]E[-] Egress  [yellow]I[-] Info  [yellow]/[-] Filter\n[yellow]Enter[-] Logs  [yellow]C[-] Connect  [yellow]?[-] Help  [yellow]Q[-] Quit  [yellow]Y[-] Auth proxy"
+func dashboardHelp(compact bool) string {
+	if compact {
+		return "[yellow]N[-] New  [yellow]J[-] Jobs  [yellow]E[-] Egress  [yellow]F3[-] Terminals\n[yellow]Enter[-] Logs  [yellow]C[-] Connect  [yellow]/[-] Filter  [yellow]?[-] Help [yellow]Q[-] Quit"
+	}
+	return "[yellow]N[-] New  [yellow]J[-] Jobs  [yellow]E[-] Egress  [yellow]I[-] Info  [yellow]F3[-] Terminals  [yellow]/[-] Filter\n[yellow]Enter[-] Logs  [yellow]C[-] Connect  [yellow]?[-] Help  [yellow]Q[-] Quit  [yellow]Y[-] Auth proxy"
 }
 
 type dashboardLayout struct {
@@ -51,6 +54,9 @@ func resizeDashboard(v dashboardViews, width int) bool {
 	narrow := width < 110
 	if narrow == v.layout.narrow && width == v.layout.width {
 		return false
+	}
+	if v.footer.GetText(false) == dashboardHelp(v.layout.narrow) {
+		v.footer.SetText(dashboardHelp(narrow))
 	}
 	v.layout.narrow = narrow
 	v.layout.width = width
@@ -155,6 +161,9 @@ func dashboardShortcuts() string {
 	return `Instance dashboard
 
 F2 / Space   choose an action using arrows and Enter; Esc cancels
+F3 / +  terminal sessions · Enter control · O observe · + Shell
+        Ctrl+P then n adds a shell, [ or ] changes tabs
+        Ctrl+P then Ctrl+Q detaches one tab, Ctrl+P then d returns here
 Tab     focus the Actions button; Tab again returns to the list
 Esc     clear the instance filter
 N       create a general sandbox (AI routes disabled by default)

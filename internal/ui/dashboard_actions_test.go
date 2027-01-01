@@ -71,7 +71,7 @@ func TestDashboardResizesWithoutHidingStatusOrMainActions(t *testing.T) {
 		body.Draw(screen)
 		screen.Show()
 		text := screenText(screen)
-		for _, expected := range []string{"STATUS", "running", "UPTIME", "Actions F2", "New", "Quit"} {
+		for _, expected := range []string{"STATUS", "running", "UPTIME", "Actions F2", "New", "F3 Terminals", "Quit"} {
 			if !strings.Contains(text, expected) {
 				t.Fatalf("%q hidden at %v: %s", expected, size, text)
 			}

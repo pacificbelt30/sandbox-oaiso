@@ -1,5 +1,22 @@
 # テストと動作確認
 
+## 対話端末への再接続と関連シェル（2027-01-01）
+
+**未リリース（main）** の[対話端末API](development/terminal-session-api.md)をUbuntu 26.04の使い捨てノードで検証しました。Kata 4.3.0／Dragonballと固定資産のキャッシュを使い、外部ネットワークを切った状態で実行しました。試験用の32 GiBのXFSディスクはスパースファイルで確保し、プロジェクトクォータと製品の容量予約を有効にしました。
+
+| 範囲 | 確認結果 |
+|---|---|
+| 実Kataの `TestKataTerminalSessions` | 2台のVMで入力途中の文字列を保持したまま切り替え、1接続だけが操作できること、閲覧、リサイズ、切断後の再接続を確認 |
+| 関連シェルと寿命 | 同じ親に2つのシェルを作成。ファイル共有、別々の作業位置、要求IDによる重複防止、1つだけの終了を確認。node再起動後は同じIDに再接続。メインの最終出力と終了コードを受け取り、関連シェルも終了。VMの次回起動では旧IDを拒否 |
+| CLI・TUI・ローカルAPI | 前面からの切断、疑似端末の強制切断、日本語入力、`Ctrl+C`の転送、`F3`とタブ操作、ホスト端末の設定復元が成功。`run --detach`後に標準入出力のAPIで入力し、パイプを閉じてCLIから再接続 |
+| Codex CLI 0.179.0・Claude Code 2.1.306 | 架空の資格情報を扱う試験用Proxyと公開Go APIで起動。接続数0から画面を開き、再接続後もゲスト内のPIDとプロセス開始時刻が一致 |
+| ホスト側の回帰試験 | Goのrace付きテスト51パッケージ、vet、lint、セキュリティ用fuzz 8対象、端末表示のfuzz、Python 107件が成功。共通のローカルAPI試験サーバーでPython SDK 12件とTypeScript SDK 13件が成功 |
+
+- `TestKataPrimaryTerminal`、`TestKataSandboxDesktop`、`TestKataGoAPI`、`TestKataTerminalSessions`、`TestKataSandboxWorkflows` の5スイートを同じノードで実行し、失敗・スキップはありませんでした。端末試験は149.32秒で完了しました。
+- 試験版 `terminal-test-a` と `terminal-test-b` で新規導入、稼働中の更新拒否、通常の更新、起動失敗時の自動復旧、明示的なロールバックを確認しました。最終確認でVM、タスク、コンテナ、ネットワーク名前空間、専用ファイアウォールテーブル、エージェント用ディスクの残留はありませんでした。
+- 先行試験では認証設定のないClaude Codeのプロセス照合が失敗し、別の試験ではVM再起動後のWebプレビューがタイムアウトしました。エージェントは通常の公開APIと試験用Proxyを使って再検証しました。Webプレビューは待ち時間や判定条件を変更せずに成功しました。
+- 実アカウント、外部AIへの推論、実際のSSH回線やWSLは対象外です。実Kataの記録は `.kata-verification/setup-e2e/30946824f6d9/`、ホスト側の記録は `.kata-verification/terminals/` にあります。
+
 ## Codex CLI 0.179.0への更新（2026-12-19）
 
 **未リリース（main）** の組み込みワーカーで、Codex CLIを0.163.0から[0.179.0](https://github.com/openai/codex/releases/tag/rust-v0.179.0)に更新しました。Claude Codeは2.1.306のままです。既存イメージを残して試す手順は[イメージの作成](commands/build.md)を参照してください。
@@ -1064,8 +1081,9 @@ CODEX_DOCK_DISPOSABLE_SETUP=1 uv run --no-project --no-config --managed-python -
 - uvで準備したstandalone Pythonを配置処理にも使う場合は、`--setup-python "$(uv python find --no-project --no-config --managed-python --system 3.12)"` を指定します。試験ノードにはそのPythonの配置ディレクトリだけを読み取り専用で渡します。
 - ワーカーのentrypointが試験するCLIと一致しない場合は、受入試験を始める前に失敗します。現在のソースからイメージを作り直してください。
 - Go APIだけを再試験する場合は `--acceptance-run '^TestKataGoAPI$'` を指定できます。
-- 既定では8つの受入試験（VM・認証専用VM・暗号化・キーリング・共有・追加制御・前面TTY・Go API）を実行します。
-
+- [対話端末](development/terminal-session-api.md)の再接続と関連シェルを試す場合は `--acceptance-run '^TestKataTerminalSessions$'` を指定します。2台の実VM、CLI・TUI、Go API、標準入出力経由のローカルAPI、CodexとClaude Codeの初期画面を確認します。途中で試験用nodeを再起動します。
+- 既存の前面TTY、公開Go API、サンドボックス画面の回帰も含める場合は `--acceptance-run '^TestKata(TerminalSessions|PrimaryTerminal|GoAPI|SandboxDesktop|SandboxWorkflows)$'` を指定します。
+- 省略時の対象は `scripts/verify-setup.py` の `--acceptance-run` の既定値を参照してください。部分実行の結果には選択した試験名を記録します。
 - 必要な場合だけ `--sudo-docker` を付けます。
 - 配布物を準備済みなら `--cache PATH --offline` で検証できます。
 - スクリプトはホストの既存サービスを変更せず、自分が作ったラベル付きノードと専用ボリュームを最後に回収します。

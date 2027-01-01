@@ -63,7 +63,7 @@ Wait for VM creation/deletion, save, upload and download operations to finish. T
 ## Create a VM
 
 1. Select `New sandbox` from `Actions F2`, or press `N` on the instance list.
-2. Enter the host project, prepared image (`codex-dock:latest` in the example above) and optional startup command. A blank command keeps the VM alive; connect to a shell with `C` after creation.
+2. Enter the host project, prepared image (`codex-dock:latest` in the example above) and optional startup command. **Unreleased (main)**. Leave the command blank to start an interactive shell in the background. [Open its terminal with `F3`](../commands/ui.md). Use `C` for a temporary shell.
 3. Check CPU/memory, shared folders and networking, then select `Review`.
 4. Confirm creation. After `Created sandbox`, return to the list, select it and use `C` to connect or `Enter` to view logs.
 
@@ -72,7 +72,7 @@ Wait for VM creation/deletion, save, upload and download operations to finish. T
 | Runtime | Kata, with the normal startup verification |
 | Name | Generated when blank |
 | Image | Blank uses host/project resolution rules |
-| Command | Blank runs `exec sleep infinity` to keep the sandbox alive; supplied text travels through stdin rather than host process arguments |
+| Command | **Unreleased (main)**. Blank starts a reattachable primary shell. Exiting that shell ends the VM. A supplied command travels through stdin and runs as a one-shot task |
 | CPU / memory | Select a node-approved resource profile; default inherits existing settings |
 | Project access / Image rootfs | Inherit existing settings, read-only, or writable |
 | Storage | Shows node rootfs byte/inode ceilings; shared host folders are outside this quota |

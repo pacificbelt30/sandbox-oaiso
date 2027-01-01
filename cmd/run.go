@@ -159,6 +159,8 @@ func init() {
 	f.StringVar(&runProxyAdminSecretFile, "proxy-admin-secret-file", "", "Owner-only (0600) file with the auth proxy admin secret")
 	f.BoolVar(&runOpts.CreateOnly, "create-only", false, "Create a stopped Kata worker for offline restore; start it explicitly afterwards")
 	f.BoolVarP(&runOpts.Detach, "detach", "d", false, "Run container in background")
+	f.String("terminal", "auto", "Reconnectable Kata terminal: auto for interactive runs, on for interactive tasks, off for legacy I/O. Detach with Ctrl+P then Ctrl+Q")
+	registerCompletion(runCmd, "terminal", cobra.FixedCompletions([]cobra.Completion{"auto", "on", "off"}, cobra.ShellCompDirectiveNoFileComp))
 	f.BoolVarP(&runOpts.Detach, "detach-legacy", "D", false, "Deprecated alias for --detach")
 	if err := f.MarkHidden("detach-legacy"); err != nil {
 		panic(err)
@@ -352,6 +354,17 @@ func runWorker(cmd *cobra.Command, args []string) (result error) {
 		return err
 	}
 	runOpts.ShellType = shellType
+	terminalMode := "auto"
+	if cmd.Flags().Lookup("terminal") != nil {
+		terminalMode, err = cmd.Flags().GetString("terminal")
+		if err != nil {
+			return err
+		}
+	}
+	runOpts.Terminal, err = selectTerminal(runOpts, terminalMode, runHeadless, runTaskFile != "" || cmd.Flags().Changed("task"))
+	if err != nil {
+		return err
+	}
 
 	// Network manager handles per-worker Internal networks. Each worker gets its
 	// own Internal bridge shared only with the proxy (created in sandbox.Run), so
@@ -908,6 +921,9 @@ func runSingle(mgr *sandbox.Manager, sigCh <-chan os.Signal) error {
 		fmt.Printf("Container started: %s\n", containerID[:12])
 		return nil
 	}
+	if opts.Terminal != nil {
+		return foregroundTerminal(context.Background(), mgr, []string{containerID}, runKeep)
+	}
 
 	// Wait for signal or container exit
 	exitCh := mgr.Wait(containerID)
@@ -976,6 +992,9 @@ func runParallel(mgr *sandbox.Manager, sigCh <-chan os.Signal) error {
 		return nil
 	}
 
+	if opts.Terminal != nil {
+		return foregroundTerminal(context.Background(), mgr, containerIDs, runKeep)
+	}
 	<-sigCh
 	fmt.Println("\nStopping all workers...")
 	var cleanupErr error

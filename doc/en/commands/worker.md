@@ -44,6 +44,34 @@ oaiso ps --all --compare-snapshot ~/.local/state/oaiso/instances.json --format c
 
 Columns are `change,id,name,field,before,after`: one row per changed field, or one row with empty field values for additions/removals. An unchanged snapshot produces only the header. This schema differs from ordinary instance-list CSV.
 
+## Return to a running terminal
+
+**Unreleased (main)**. On a [prepared Kata host](../../setup.md) with a current worker image, start a shell in a project you are willing to share. This example disables AI credentials and general network access. The guest can change files in the current directory.
+
+```bash
+oaiso run --name work-a --agent shell --no-ai --no-internet --detach
+oaiso sessions work-a
+oaiso attach work-a
+```
+
+1. Check that `sessions` shows a running `primary`. After attaching, type part of a command.
+2. Press `Ctrl+P`, release it, then press `Ctrl+Q`. This releases control and returns to the host. `Ctrl+C` goes to the guest. A lost terminal connection also leaves the VM running.
+3. Use `oaiso attach work-b` for a different running VM. After detaching, use `oaiso attach work-a` again to resume the original screen and unfinished input.
+
+### Select a session
+
+| Command | Effect |
+|---|---|
+| `oaiso sessions work-a --json` | Get full session IDs, status, size, controller and observer counts, and the parent of each shell |
+| `oaiso attach work-a --observe` | View the primary without input or resize. Each session allows one controller and eight observers |
+| `oaiso shell work-a --shell bash --workdir /workspace` | Create a separate login shell and attach. Detach with the same keys. Use `--parent ID` to pin a primary and `--request-id ID` to reconcile a creation request with identical options |
+| `oaiso attach work-a --session ID` | Resume a related shell by its full ID. Add `--observe` for read-only access |
+| `oaiso sessions work-a --terminate ID` | Force a related shell to exit. Unsaved work in that shell may be lost. The primary cannot be targeted |
+
+A related shell shares the VM, workspace and permissions. Its terminal, input and working directory are independent. `exit` in the primary shell stops the VM and ends all related shells. To clean up the example after saving your work, run `oaiso stop work-a` if it is running, then `oaiso rm work-a`.
+
+For an interactive agent with a configured proxy, use `oaiso run --name agent-a --agent codex --detach` or select `--agent claude`. Foreground interactive `run` supports the same detach keys. A confirmed primary exit during the original foreground run triggers normal cleanup unless `--keep` is set. After detach, `attach` never removes the worker. The [terminal API](../development/terminal-session-api.md) describes restart behavior and limits. For existing workers without a terminal, `connect` opens a temporary shell.
+
 ## `oaiso connect`
 
 Available: **v0.0.6 and later**.

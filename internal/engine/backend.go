@@ -45,6 +45,7 @@ import (
 	v1 "github.com/opencontainers/image-spec/specs-go/v1"
 	"github.com/opencontainers/runtime-spec/specs-go"
 	"github.com/pacificbelt30/codex-dock/internal/managedworkspace"
+	"github.com/pacificbelt30/codex-dock/internal/terminal"
 	"github.com/pacificbelt30/codex-dock/internal/workerpolicy"
 	"github.com/pacificbelt30/codex-dock/internal/workerstatus"
 )
@@ -78,11 +79,14 @@ type Backend struct {
 	checkpointing          map[string]bool
 	mu                     sync.Mutex
 	hubs                   map[string]*hub
+	terminals              map[string]*terminalProcess
+	pendingShells          sync.Map
 	execs                  map[string]*execution
 	ports                  map[string][]net.Listener
 	closed                 bool
 }
 type record struct {
+	Terminals               []terminalRecord       `json:",omitempty"`
 	WorkspaceBaselineState  string                 `json:",omitempty"`
 	WorkspaceBaselineHead   string                 `json:",omitempty"`
 	StopReason              string                 `json:",omitempty"`
@@ -165,6 +169,7 @@ func Open(o Options) (*Backend, error) {
 func (b *Backend) Close() error {
 	b.mu.Lock()
 	b.closed = true
+	b.closeTerminals("")
 	var pending []<-chan struct{}
 	for _, e := range b.execs {
 		if !e.Detached && e.cancel != nil {
@@ -385,6 +390,9 @@ func (b *Backend) create(ctx context.Context, c container.Config, h container.Ho
 	r := &record{ID: cid, ImageDigest: img.Target().Digest.String(), Name: name, Created: time.Now().UTC(), Config: c, Host: h, Networks: map[string]*dn.EndpointSettings{}, PrimaryOutputLimit: primaryOutputLimit, WorkspaceBaselineState: "pending"}
 	if r.Host.Runtime == "" {
 		r.Host.Runtime = "runc"
+	}
+	if _, err := terminalSize(r); err != nil {
+		return "", err
 	}
 	if err = b.save(r); err != nil {
 		return "", err
@@ -695,6 +703,16 @@ func (b *Backend) start(ctx context.Context, r *record, c cd.Container) error {
 	if err != nil {
 		return err
 	}
+	if err := b.beginTerminal(r); err != nil {
+		_ = h.Close()
+		return err
+	}
+	started := false
+	defer func() {
+		if !started {
+			b.closeTerminals(r.ID)
+		}
+	}()
 	creator, err := b.logIO(r)
 	if err != nil {
 		_ = h.Close()
@@ -723,6 +741,15 @@ func (b *Backend) start(ctx context.Context, r *record, c cd.Container) error {
 		_ = h.Close()
 		return b.failedStart(ctx, r, c, err)
 	}
+	if len(r.Terminals) > 0 {
+		item := &r.Terminals[0]
+		item.PID = t.Pid()
+		p := b.terminals[item.Info.SessionID]
+		p.process = t
+		if err = p.Resize(ctx, terminal.Size{Cols: item.Info.Cols, Rows: item.Info.Rows}); err != nil {
+			return b.failedStart(ctx, r, c, err)
+		}
+	}
 	if !r.Config.OpenStdin && !r.Config.Tty {
 		if closer, ok := h.io.(interface{ CloseInput() error }); ok {
 			if err = closer.CloseInput(); err != nil {
@@ -749,6 +776,7 @@ func (b *Backend) start(ctx context.Context, r *record, c cd.Container) error {
 	}
 
 	h.exit = newTaskExit()
+	started = true
 	go b.watch(r.ID, h, t, wait)
 	return nil
 }
@@ -784,6 +812,7 @@ func (b *Backend) prepareSupervisor(ctx context.Context, r *record) error {
 }
 
 func (b *Backend) stop(ctx context.Context, r *record, c cd.Container, timeout int) error {
+	b.closeTerminals(r.ID)
 	if r.FailedCreate {
 		return b.abortTask(ctx, r, c)
 	}
@@ -887,6 +916,7 @@ func (b *Backend) stop(ctx context.Context, r *record, c cd.Container, timeout i
 	}
 	r.ExitCode = int(status.ExitStatus)
 	r.FinishedAt = status.ExitTime.Format(time.RFC3339Nano)
+	b.endTerminals(r)
 	if err = b.save(r); err != nil {
 		return err
 	}
@@ -928,6 +958,10 @@ func decode(r *http.Request, v any) error {
 func (b *Backend) serveHTTP(w http.ResponseWriter, r *http.Request) {
 	ctx := namespaces.WithNamespace(r.Context(), Namespace)
 	path := r.URL.Path
+	if path == terminal.Endpoint {
+		b.terminalHTTP(w, r, ctx)
+		return
+	}
 	if strings.HasPrefix(path, "/v1.") {
 		i := strings.Index(path[1:], "/")
 		if i >= 0 {
@@ -1347,6 +1381,10 @@ func (b *Backend) serveHTTP(w http.ResponseWriter, r *http.Request) {
 
 		err = b.stop(ctx, rec, c, seconds)
 	case "resize":
+		if rec.Config.Labels[terminal.Label] != "" {
+			http.Error(w, "terminal requires a control attachment", http.StatusForbidden)
+			return
+		}
 		var task cd.Task
 		task, err = c.Task(ctx, nil)
 		if err == nil {

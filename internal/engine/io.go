@@ -55,7 +55,7 @@ func (b *Backend) logIO(r *record) (cio.Creator, error) {
 				_ = streams.Close()
 				return nil, fmt.Errorf("unexpected terminal I/O implementation")
 			}
-			terminal, err := openTerminalIO(b.path(r.ID), owned, primaryOutputLimit)
+			terminal, err := openSessionIO(b.path(r.ID), owned, primaryOutputLimit, b.primaryView(r))
 			if err != nil {
 				_ = owned.Close()
 				return nil, err

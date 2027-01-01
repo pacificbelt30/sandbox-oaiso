@@ -43,6 +43,7 @@ The `C`, `X`, `/`, `O`, and `V` instance actions are available in v0.0.6 and lat
 | `Esc` | Clear the list filter, or restore the previous query while editing (v0.0.8) |
 | `↑` / `↓` | Select worker |
 | `Enter` | Fetch the selected worker's last 200 log lines |
+| `F3` / `+` | **Unreleased (main)**. [List persistent terminals](worker.md). Press Enter to control, `O` to observe or `+` to open a related shell |
 | `C` | Open a separate login shell; `exit` returns to this TUI |
 | `X` | Run a command and show output plus exit status |
 | `/` | Filter text or `status:` / `branch:` / `task:` / `image:` / `policy:`; prefix `!` to exclude |
@@ -78,6 +79,10 @@ The `C`, `X`, `/`, `O`, and `V` instance actions are available in v0.0.6 and lat
 - When AI routes are enabled, authentication uses the same global settings as the CLI; [configure the profile and admin secret](../guides/authentication.md) first.
 
 > **Refresh interval**: Container list updates every 2 seconds.
+
+### Switch terminal tabs
+
+**Unreleased (main)**. In the terminal view, press `Ctrl+P`, release it and press the next key. `n` opens a shell in the selected VM. `[` and `]` move to the previous and next tabs. `Ctrl+Q` detaches this tab. `d` releases all tabs and returns to the dashboard. Selecting another tab keeps control of the previous one. Return to the dashboard to select a different VM.
 
 ## Proxy settings
 

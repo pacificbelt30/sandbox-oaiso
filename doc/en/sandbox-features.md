@@ -139,7 +139,8 @@ oaiso run --clone-dir /absolute/new-copy -d
 **v0.0.8**: `files get/list --local` and `artifact diff/bundle --output` publish a new 0600 file only after a successful transfer. Failed or cancelled transfers leave no partial destination. Existing destinations are rejected before starting the transfer; publication checks again to avoid overwriting a file created concurrently. Parent directories must also be free of symlinks; choose their physical paths. Standard output remains streamed.
 
 - PTY streams combine stdout/stderr.
-- Streaming executions/sessions end on cancellation or disconnection.
+- Streaming execs and `StartSession` end on cancellation or disconnection.
+- **Unreleased (main)**. [Reattachable terminals](development/terminal-session-api.md) stay open after disconnection. Normal idle and lifetime policies still apply. Only successful user input updates activity.
 - Background jobs continue after client disconnection, with state and shim-owned logs recovered after node restart.
 - They retain at most 16 MiB of combined output while draining subsequent output.
 - Each logs call returns up to 1 MiB with the next offset and truncation status.

@@ -1,5 +1,57 @@
 {
   "$defs": {
+    "APIAttachParams": {
+      "additionalProperties": false,
+      "properties": {
+        "mode": {
+          "enum": [
+            "control",
+            "observe"
+          ],
+          "type": "string"
+        },
+        "session_id": {
+          "type": "string"
+        },
+        "worker_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "worker_id",
+        "session_id",
+        "mode"
+      ],
+      "type": "object"
+    },
+    "APIAttachResult": {
+      "additionalProperties": false,
+      "properties": {
+        "attachment_id": {
+          "type": "string"
+        },
+        "screen": {
+          "$ref": "#/$defs/Screen"
+        }
+      },
+      "required": [
+        "attachment_id",
+        "screen"
+      ],
+      "type": "object"
+    },
+    "APIAttachmentParams": {
+      "additionalProperties": false,
+      "properties": {
+        "attachment_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "attachment_id"
+      ],
+      "type": "object"
+    },
     "APICancelParams": {
       "additionalProperties": false,
       "properties": {
@@ -89,6 +141,78 @@
       ],
       "type": "object"
     },
+    "APICreateShellParams": {
+      "additionalProperties": false,
+      "oneOf": [
+        {
+          "properties": {
+            "cols": {
+              "const": 0
+            },
+            "rows": {
+              "const": 0
+            }
+          }
+        },
+        {
+          "properties": {
+            "cols": {
+              "minimum": 1
+            },
+            "rows": {
+              "minimum": 1
+            }
+          },
+          "required": [
+            "cols",
+            "rows"
+          ]
+        }
+      ],
+      "properties": {
+        "cols": {
+          "maximum": 320,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "parent_session_id": {
+          "type": "string"
+        },
+        "rows": {
+          "maximum": 120,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "shell": {
+          "enum": [
+            "",
+            "auto",
+            "sh",
+            "bash",
+            "zsh"
+          ],
+          "type": "string"
+        },
+        "shell_request_id": {
+          "maxLength": 256,
+          "minLength": 1,
+          "type": "string",
+          "x-max-utf8-bytes": 256
+        },
+        "worker_id": {
+          "type": "string"
+        },
+        "working_dir": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "worker_id",
+        "parent_session_id",
+        "shell_request_id"
+      ],
+      "type": "object"
+    },
     "APIDataResult": {
       "additionalProperties": false,
       "properties": {
@@ -103,6 +227,33 @@
       "required": [
         "data"
       ],
+      "type": "object"
+    },
+    "APIDetachParams": {
+      "additionalProperties": false,
+      "oneOf": [
+        {
+          "required": [
+            "attachment_id"
+          ]
+        },
+        {
+          "required": [
+            "attach_call_id"
+          ]
+        }
+      ],
+      "properties": {
+        "attach_call_id": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "attachment_id": {
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [],
       "type": "object"
     },
     "APIError": {
@@ -316,6 +467,28 @@
       ],
       "type": "object"
     },
+    "APIReadFrameParams": {
+      "additionalProperties": false,
+      "properties": {
+        "after": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "attachment_id": {
+          "type": "string"
+        },
+        "wait_ms": {
+          "maximum": 1000,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "attachment_id",
+        "after"
+      ],
+      "type": "object"
+    },
     "APIRemoveParams": {
       "additionalProperties": false,
       "properties": {
@@ -357,6 +530,30 @@
       },
       "required": [
         "request_id"
+      ],
+      "type": "object"
+    },
+    "APIResizeParams": {
+      "additionalProperties": false,
+      "properties": {
+        "attachment_id": {
+          "type": "string"
+        },
+        "cols": {
+          "maximum": 320,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "rows": {
+          "maximum": 120,
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "attachment_id",
+        "cols",
+        "rows"
       ],
       "type": "object"
     },
@@ -406,6 +603,32 @@
       ],
       "type": "object"
     },
+    "APIWriteInputParams": {
+      "additionalProperties": false,
+      "properties": {
+        "attachment_id": {
+          "type": "string"
+        },
+        "data": {
+          "contentEncoding": "base64",
+          "maxLength": 87384,
+          "minLength": 4,
+          "type": "string",
+          "x-max-decoded-bytes": 65536
+        },
+        "seq": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "attachment_id",
+        "seq",
+        "data"
+      ],
+      "type": "object"
+    },
     "Capabilities": {
       "additionalProperties": false,
       "properties": {
@@ -429,6 +652,28 @@
         "BuildVersion",
         "ProtocolVersion",
         "Features"
+      ],
+      "type": "object"
+    },
+    "Caret": {
+      "additionalProperties": false,
+      "properties": {
+        "col": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "row": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "visible": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "col",
+        "row",
+        "visible"
       ],
       "type": "object"
     },
@@ -685,6 +930,78 @@
       "required": [],
       "type": "object"
     },
+    "Frame": {
+      "additionalProperties": false,
+      "properties": {
+        "after": {
+          "type": "string"
+        },
+        "caret": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Caret"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "cursor": {
+          "type": "string"
+        },
+        "exit_code": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "kind": {
+          "enum": [
+            "patch",
+            "replace",
+            "idle",
+            "exit"
+          ],
+          "type": "string"
+        },
+        "lines": {
+          "items": {
+            "$ref": "#/$defs/Line"
+          },
+          "type": "array"
+        },
+        "modes": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Modes"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "screen": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Screen"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "kind",
+        "after",
+        "cursor"
+      ],
+      "type": "object"
+    },
     "IOLimit": {
       "additionalProperties": false,
       "properties": {
@@ -905,6 +1222,16 @@
             "null"
           ]
         },
+        "Terminal": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TerminalOptions"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "TokenTTL": {
           "description": "Duration in nanoseconds; use an exactly representable integer.",
           "type": "integer"
@@ -973,6 +1300,26 @@
       "required": [],
       "type": "object"
     },
+    "Line": {
+      "additionalProperties": false,
+      "properties": {
+        "row": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "runs": {
+          "items": {
+            "$ref": "#/$defs/Run"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "row",
+        "runs"
+      ],
+      "type": "object"
+    },
     "ModelPolicy": {
       "additionalProperties": false,
       "properties": {
@@ -987,6 +1334,22 @@
         }
       },
       "required": [],
+      "type": "object"
+    },
+    "Modes": {
+      "additionalProperties": false,
+      "properties": {
+        "application_cursor": {
+          "type": "boolean"
+        },
+        "bracketed_paste": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "bracketed_paste",
+        "application_cursor"
+      ],
       "type": "object"
     },
     "Mount": {
@@ -1748,6 +2111,326 @@
               "type": "integer"
             },
             "method": {
+              "const": "list_sessions"
+            },
+            "params": {
+              "$ref": "#/$defs/APIWorkerParams"
+            },
+            "timeout_ms": {
+              "default": 180000,
+              "maximum": 1200000,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "version": {
+              "const": 1
+            }
+          },
+          "required": [
+            "version",
+            "id",
+            "method",
+            "params"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "id": {
+              "maximum": 9007199254740991,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "method": {
+              "const": "get_session"
+            },
+            "params": {
+              "$ref": "#/$defs/SessionRef"
+            },
+            "timeout_ms": {
+              "default": 180000,
+              "maximum": 1200000,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "version": {
+              "const": 1
+            }
+          },
+          "required": [
+            "version",
+            "id",
+            "method",
+            "params"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "id": {
+              "maximum": 9007199254740991,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "method": {
+              "const": "create_shell_session"
+            },
+            "params": {
+              "$ref": "#/$defs/APICreateShellParams"
+            },
+            "timeout_ms": {
+              "default": 180000,
+              "maximum": 1200000,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "version": {
+              "const": 1
+            }
+          },
+          "required": [
+            "version",
+            "id",
+            "method",
+            "params"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "id": {
+              "maximum": 9007199254740991,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "method": {
+              "const": "terminate_session"
+            },
+            "params": {
+              "$ref": "#/$defs/SessionRef"
+            },
+            "timeout_ms": {
+              "default": 180000,
+              "maximum": 1200000,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "version": {
+              "const": 1
+            }
+          },
+          "required": [
+            "version",
+            "id",
+            "method",
+            "params"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "id": {
+              "maximum": 9007199254740991,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "method": {
+              "const": "attach"
+            },
+            "params": {
+              "$ref": "#/$defs/APIAttachParams"
+            },
+            "timeout_ms": {
+              "default": 180000,
+              "maximum": 1200000,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "version": {
+              "const": 1
+            }
+          },
+          "required": [
+            "version",
+            "id",
+            "method",
+            "params"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "id": {
+              "maximum": 9007199254740991,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "method": {
+              "const": "snapshot"
+            },
+            "params": {
+              "$ref": "#/$defs/APIAttachmentParams"
+            },
+            "timeout_ms": {
+              "default": 180000,
+              "maximum": 1200000,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "version": {
+              "const": 1
+            }
+          },
+          "required": [
+            "version",
+            "id",
+            "method",
+            "params"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "id": {
+              "maximum": 9007199254740991,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "method": {
+              "const": "read_frame"
+            },
+            "params": {
+              "$ref": "#/$defs/APIReadFrameParams"
+            },
+            "timeout_ms": {
+              "default": 180000,
+              "maximum": 1200000,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "version": {
+              "const": 1
+            }
+          },
+          "required": [
+            "version",
+            "id",
+            "method",
+            "params"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "id": {
+              "maximum": 9007199254740991,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "method": {
+              "const": "write_input"
+            },
+            "params": {
+              "$ref": "#/$defs/APIWriteInputParams"
+            },
+            "timeout_ms": {
+              "default": 180000,
+              "maximum": 1200000,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "version": {
+              "const": 1
+            }
+          },
+          "required": [
+            "version",
+            "id",
+            "method",
+            "params"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "id": {
+              "maximum": 9007199254740991,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "method": {
+              "const": "resize"
+            },
+            "params": {
+              "$ref": "#/$defs/APIResizeParams"
+            },
+            "timeout_ms": {
+              "default": 180000,
+              "maximum": 1200000,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "version": {
+              "const": 1
+            }
+          },
+          "required": [
+            "version",
+            "id",
+            "method",
+            "params"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "id": {
+              "maximum": 9007199254740991,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "method": {
+              "const": "detach"
+            },
+            "params": {
+              "$ref": "#/$defs/APIDetachParams"
+            },
+            "timeout_ms": {
+              "default": 180000,
+              "maximum": 1200000,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "version": {
+              "const": 1
+            }
+          },
+          "required": [
+            "version",
+            "id",
+            "method",
+            "params"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "id": {
+              "maximum": 9007199254740991,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "method": {
               "const": "read_file"
             },
             "params": {
@@ -2380,6 +3063,39 @@
               "$ref": "#/$defs/APIExecResult"
             },
             {
+              "items": {
+                "$ref": "#/$defs/SessionInfo"
+              },
+              "type": "array"
+            },
+            {
+              "$ref": "#/$defs/SessionInfo"
+            },
+            {
+              "$ref": "#/$defs/SessionInfo"
+            },
+            {
+              "$ref": "#/$defs/SessionInfo"
+            },
+            {
+              "$ref": "#/$defs/APIAttachResult"
+            },
+            {
+              "$ref": "#/$defs/Screen"
+            },
+            {
+              "$ref": "#/$defs/Frame"
+            },
+            {
+              "$ref": "#/$defs/WriteResult"
+            },
+            {
+              "$ref": "#/$defs/Size"
+            },
+            {
+              "$ref": "#/$defs/APISuccess"
+            },
+            {
               "$ref": "#/$defs/APIDataResult"
             },
             {
@@ -2436,6 +3152,183 @@
       ],
       "type": "object"
     },
+    "Run": {
+      "additionalProperties": false,
+      "properties": {
+        "attrs": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "bg": {
+          "type": "string"
+        },
+        "fg": {
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        },
+        "width": {
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "text",
+        "width"
+      ],
+      "type": "object"
+    },
+    "Screen": {
+      "additionalProperties": false,
+      "properties": {
+        "alternate": {
+          "type": "boolean"
+        },
+        "caret": {
+          "$ref": "#/$defs/Caret"
+        },
+        "cols": {
+          "maximum": 320,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "complete": {
+          "type": "boolean"
+        },
+        "cursor": {
+          "type": "string"
+        },
+        "lines": {
+          "items": {
+            "$ref": "#/$defs/Line"
+          },
+          "type": "array"
+        },
+        "modes": {
+          "$ref": "#/$defs/Modes"
+        },
+        "rows": {
+          "maximum": 120,
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "cursor",
+        "cols",
+        "rows",
+        "alternate",
+        "complete",
+        "lines",
+        "caret",
+        "modes"
+      ],
+      "type": "object"
+    },
+    "SessionInfo": {
+      "additionalProperties": false,
+      "properties": {
+        "cols": {
+          "maximum": 320,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "exit_code": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "has_controller": {
+          "type": "boolean"
+        },
+        "kind": {
+          "enum": [
+            "primary",
+            "shell"
+          ],
+          "type": "string"
+        },
+        "observer_count": {
+          "type": "integer"
+        },
+        "parent_session_id": {
+          "type": "string"
+        },
+        "rows": {
+          "maximum": 120,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "session_id": {
+          "type": "string"
+        },
+        "state": {
+          "enum": [
+            "starting",
+            "running",
+            "exited",
+            "unknown"
+          ],
+          "type": "string"
+        },
+        "worker_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "worker_id",
+        "session_id",
+        "kind",
+        "state",
+        "cols",
+        "rows",
+        "has_controller",
+        "observer_count"
+      ],
+      "type": "object"
+    },
+    "SessionRef": {
+      "additionalProperties": false,
+      "properties": {
+        "session_id": {
+          "type": "string"
+        },
+        "worker_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "worker_id",
+        "session_id"
+      ],
+      "type": "object"
+    },
+    "Size": {
+      "additionalProperties": false,
+      "properties": {
+        "cols": {
+          "maximum": 320,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "rows": {
+          "maximum": 120,
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "cols",
+        "rows"
+      ],
+      "type": "object"
+    },
     "TemporaryStorage": {
       "additionalProperties": false,
       "properties": {
@@ -2453,6 +3346,49 @@
         },
         "target": {
           "type": "string"
+        }
+      },
+      "required": [],
+      "type": "object"
+    },
+    "TerminalOptions": {
+      "additionalProperties": false,
+      "oneOf": [
+        {
+          "properties": {
+            "Cols": {
+              "const": 0
+            },
+            "Rows": {
+              "const": 0
+            }
+          }
+        },
+        {
+          "properties": {
+            "Cols": {
+              "minimum": 1
+            },
+            "Rows": {
+              "minimum": 1
+            }
+          },
+          "required": [
+            "Cols",
+            "Rows"
+          ]
+        }
+      ],
+      "properties": {
+        "Cols": {
+          "maximum": 320,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "Rows": {
+          "maximum": 120,
+          "minimum": 0,
+          "type": "integer"
         }
       },
       "required": [],
@@ -2526,6 +3462,23 @@
         "Branch",
         "StartedAt",
         "FinishedAt"
+      ],
+      "type": "object"
+    },
+    "WriteResult": {
+      "additionalProperties": false,
+      "properties": {
+        "accepted": {
+          "type": "integer"
+        },
+        "seq": {
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "seq",
+        "accepted"
       ],
       "type": "object"
     }
@@ -2684,6 +3637,66 @@
         "mutation": true,
         "name": "exec",
         "retry": "never"
+      },
+      {
+        "cancel": "cancel_call_only",
+        "mutation": false,
+        "name": "list_sessions",
+        "retry": "read_only"
+      },
+      {
+        "cancel": "cancel_call_only",
+        "mutation": false,
+        "name": "get_session",
+        "retry": "read_only"
+      },
+      {
+        "cancel": "reconcile_session",
+        "mutation": true,
+        "name": "create_shell_session",
+        "retry": "same_parent_request_id_and_options"
+      },
+      {
+        "cancel": "reconcile_session",
+        "mutation": true,
+        "name": "terminate_session",
+        "retry": "same_session_id"
+      },
+      {
+        "cancel": "detach_by_call_id",
+        "mutation": true,
+        "name": "attach",
+        "retry": "never"
+      },
+      {
+        "cancel": "cancel_call_only",
+        "mutation": false,
+        "name": "snapshot",
+        "retry": "read_only"
+      },
+      {
+        "cancel": "cancel_wait_only",
+        "mutation": false,
+        "name": "read_frame",
+        "retry": "read_only"
+      },
+      {
+        "cancel": "reconcile_session",
+        "mutation": true,
+        "name": "write_input",
+        "retry": "never"
+      },
+      {
+        "cancel": "reconcile_session",
+        "mutation": true,
+        "name": "resize",
+        "retry": "never"
+      },
+      {
+        "cancel": "reconcile_attachment",
+        "mutation": true,
+        "name": "detach",
+        "retry": "same_attachment"
       },
       {
         "cancel": "cancel_call_only",
@@ -2903,6 +3916,69 @@
         "method": "exec",
         "result": {
           "$ref": "#/$defs/APIExecResult"
+        }
+      },
+      {
+        "method": "list_sessions",
+        "result": {
+          "items": {
+            "$ref": "#/$defs/SessionInfo"
+          },
+          "type": "array"
+        }
+      },
+      {
+        "method": "get_session",
+        "result": {
+          "$ref": "#/$defs/SessionInfo"
+        }
+      },
+      {
+        "method": "create_shell_session",
+        "result": {
+          "$ref": "#/$defs/SessionInfo"
+        }
+      },
+      {
+        "method": "terminate_session",
+        "result": {
+          "$ref": "#/$defs/SessionInfo"
+        }
+      },
+      {
+        "method": "attach",
+        "result": {
+          "$ref": "#/$defs/APIAttachResult"
+        }
+      },
+      {
+        "method": "snapshot",
+        "result": {
+          "$ref": "#/$defs/Screen"
+        }
+      },
+      {
+        "method": "read_frame",
+        "result": {
+          "$ref": "#/$defs/Frame"
+        }
+      },
+      {
+        "method": "write_input",
+        "result": {
+          "$ref": "#/$defs/WriteResult"
+        }
+      },
+      {
+        "method": "resize",
+        "result": {
+          "$ref": "#/$defs/Size"
+        }
+      },
+      {
+        "method": "detach",
+        "result": {
+          "$ref": "#/$defs/APISuccess"
         }
       },
       {

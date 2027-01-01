@@ -41,6 +41,16 @@ func methods() []methodSpec {
 		{"quarantine", WorkerParams{}, Success{}, true, "same_worker_id", "reconcile_worker"},
 		{"wait", WorkerParams{}, ExitResult{}, false, "read_only", "cancel_wait_only"},
 		{"exec", ExecParams{}, ExecResult{}, true, "never", "stop_guest_command_then_reconcile"},
+		{"list_sessions", WorkerParams{}, []cxd.SessionInfo{}, false, "read_only", "cancel_call_only"},
+		{"get_session", cxd.SessionRef{}, cxd.SessionInfo{}, false, "read_only", "cancel_call_only"},
+		{"create_shell_session", CreateShellParams{}, cxd.SessionInfo{}, true, "same_parent_request_id_and_options", "reconcile_session"},
+		{"terminate_session", cxd.SessionRef{}, cxd.SessionInfo{}, true, "same_session_id", "reconcile_session"},
+		{"attach", AttachParams{}, AttachResult{}, true, "never", "detach_by_call_id"},
+		{"snapshot", AttachmentParams{}, cxd.Screen{}, false, "read_only", "cancel_call_only"},
+		{"read_frame", ReadFrameParams{}, cxd.Frame{}, false, "read_only", "cancel_wait_only"},
+		{"write_input", WriteInputParams{}, cxd.WriteResult{}, true, "never", "reconcile_session"},
+		{"resize", ResizeParams{}, cxd.Size{}, true, "never", "reconcile_session"},
+		{"detach", DetachParams{}, Success{}, true, "same_attachment", "reconcile_attachment"},
 		{"read_file", FileParams{}, DataResult{}, false, "read_only", "cancel_call_only"},
 		{"write_file", FileParams{}, Success{}, true, "reconcile_file", "reconcile_file"},
 		{"list_files", FileParams{}, DataResult{}, false, "read_only", "cancel_call_only"},
@@ -68,6 +78,9 @@ func Schema() ([]byte, error) {
 	for _, m := range methods() {
 		param := g.schema(reflect.TypeOf(m.Params))
 		result := g.schema(reflect.TypeOf(m.Result))
+		if m.Name == "list_sessions" {
+			result["type"] = "array"
+		}
 		requests = append(requests, map[string]any{"type": "object", "additionalProperties": false, "required": []string{"version", "id", "method", "params"}, "properties": map[string]any{
 			"version": map[string]any{"const": ProtocolVersion}, "id": map[string]any{"type": "integer", "minimum": 1, "maximum": 1<<53 - 1}, "method": map[string]any{"const": m.Name}, "params": param, "timeout_ms": map[string]any{"type": "integer", "minimum": 0, "maximum": MaxTimeoutMS, "default": 180000},
 		}})
@@ -98,6 +111,7 @@ func Schema() ([]byte, error) {
 			props["State"] = map[string]any{"type": "string", "enum": []string{"pending", "complete", "failed", "cleanup-pending"}}
 		}
 	}
+	g.terminalSchema()
 	g.defs["Request"] = map[string]any{"oneOf": requests}
 	g.defs["Response"] = map[string]any{"type": "object", "additionalProperties": false, "required": []string{"version", "id"}, "properties": map[string]any{"version": map[string]any{"const": ProtocolVersion}, "id": map[string]any{"type": "integer", "minimum": 0, "maximum": 1<<53 - 1}, "result": map[string]any{"anyOf": resultSchemas}, "error": g.schema(reflect.TypeFor[Error]())}, "anyOf": []any{map[string]any{"required": []string{"result"}}, map[string]any{"required": []string{"error"}}}}
 	root := map[string]any{"$schema": "https://json-schema.org/draft/2020-12/schema", "$id": "https://pacificbelt30.github.io/sandbox-oasis/api/local-v1/schema.json", "title": "Oaiso local embedding protocol v1", "oneOf": []any{map[string]any{"$ref": "#/$defs/Request"}, map[string]any{"$ref": "#/$defs/Response"}}, "$defs": g.defs,
@@ -109,7 +123,7 @@ func Schema() ([]byte, error) {
 
 type schemaGenerator struct{ defs map[string]any }
 
-func (g *schemaGenerator) schema(t reflect.Type) any {
+func (g *schemaGenerator) schema(t reflect.Type) map[string]any {
 	if t.Kind() == reflect.Pointer {
 		return map[string]any{"anyOf": []any{g.schema(t.Elem()), map[string]any{"type": "null"}}}
 	}
@@ -160,7 +174,7 @@ func (g *schemaGenerator) schema(t reflect.Type) any {
 			properties[key] = g.schema(f.Type)
 			// DTOs used as input accept Go zero defaults. Responses and resource
 			// policies keep their exact fields, including nullable slices/times.
-			input := slices.Contains([]string{"Options", "LaunchRequest", "Filesystem", "Lifecycle", "Environment", "Compatibility", "Mount", "EgressPolicy", "Identity", "ModelPolicy", "UsagePolicy", "UsageLimits", "TemporaryStorage", "Limits", "CheckpointOptions"}, name)
+			input := slices.Contains([]string{"Options", "LaunchRequest", "TerminalOptions", "Filesystem", "Lifecycle", "Environment", "Compatibility", "Mount", "EgressPolicy", "Identity", "ModelPolicy", "UsagePolicy", "UsageLimits", "TemporaryStorage", "Limits", "CheckpointOptions"}, name)
 			optional := input || slices.Contains(tag, "omitempty") || slices.Contains(tag, "omitzero")
 			if name == "LaunchRequest" && (key == "RequestID" || key == "ProjectDir") {
 				optional = false

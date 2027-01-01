@@ -8,3 +8,4 @@
 - `npm ci --ignore-scripts` → `npm run build`で生成した`dist/`を使用します。コンパイラは開発用依存です。
 
 - v0.0.4の追加操作：ファイルの読書き・一覧（1回512KiB）、background job・offset付きログ、disk checkpointの保存・照会・削除・新規VMへの復元。
+- **未リリース（main）**。`"Terminal": {}`で起動したワーカーの端末は、`listSessions`から選び、`attach`で再接続できます。`createShellSession`で同じVMにシェルを追加できます。[対話端末の仕様](../../doc/development/terminal-session-api.md)を参照してください。

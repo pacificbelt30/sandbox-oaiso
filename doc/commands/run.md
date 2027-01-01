@@ -131,6 +131,7 @@ oaiso run --profile-size small --agent codex
 | `--force-recreate-proxy` | | `false` | ホストとAuth Proxyの認証状態が異なる場合、稼働中ワーカーがあってもAuth Proxyを再作成する（既存ワーカーの認証は失効） |
 | `--token-ttl` | | `3600` | Auth Proxy トークンの有効期限（秒） |
 | `--agents-md` | | | `AGENTS.md` ファイルのパス |
+| `--terminal` | | `auto` | **未リリース（main）**。Kataの対話起動は既定で[切断・再接続](worker.md)が可能。`on`は初期タスク付きの対話エージェントでも有効。`off`は従来の入出力。単発コマンド・`--headless`・runcでは`on`を拒否 |
 | `--detach` | `-d` | `false` | バックグラウンドで実行（ログを表示しない）。従来の `-D` も利用可能 |
 | `--parallel` | `-P` | `1` | 並列ワーカー数 |
 | `--shell` | `-s` | `false` | `entrypoint.sh` をバイパスした素の（未認証の）シェルを起動（デバッグ用） |
@@ -441,6 +442,12 @@ oaiso run --parallel 2 --worktree --branch myfeature
 - `myfeature-2`（worker 2）
 
 `--branch` を指定しない場合は `worker-1`, `worker-2` が使用されます。
+
+**未リリース（main）**。再接続できる端末を前面で並列起動すると、VMごとのメイン端末をタブで開けます。
+
+1. `Ctrl+P`の後に`]`または`[`を押し、次または前のVMを選びます。画面上部のワーカーIDを確認してから入力します。
+2. `Ctrl+P`の後に`n`を押すと、表示中のVMに関連シェルを追加できます。`Ctrl+P`の後に`Ctrl+Q`で現在の接続だけを解放し、`Ctrl+P`の後に`d`で全接続を解放します。
+3. 表示中のメイン端末で終了を確認すると、`--keep`がない場合はそのVMを回収します。ほかのVMは停止せず、[`oaiso attach`](worker.md)で再接続できます。`--detach`を指定した場合は、最初から各VMに個別に接続します。
 
 ---
 

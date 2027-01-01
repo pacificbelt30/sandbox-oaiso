@@ -7,6 +7,7 @@
 - Access to the root managed socket permits arbitrary images, commands, and host mounts, so grant it only to trusted host processes.
 
 - Python, TypeScript and the machine-readable contract: [Local API and SDKs](local-api-sdk.md) (v0.0.4).
+- **Unreleased (main)**. Set `LaunchRequest.Terminal` to `&cxd.TerminalOptions{}` for a [reattachable terminal and related shells](development/terminal-session-api.md). `StartSession` (v0.0.2+) remains a temporary exec that ends on disconnect.
 
 ## Before connecting
 
@@ -35,6 +36,8 @@
 |---|---|
 | `Launch(ctx, request)` | Creates and starts a worker under a stable `RequestID`; `ProjectDir` must be absolute. Use `Create` → `Start` to separate creation from initial start |
 | `Get` / `List` | Inspect worker state |
+| `ListSessions` / `GetSession` / `Attach` | **Unreleased (main)**. Use the worker ID and session ID to resume control or observe a running Kata terminal. `Attachment.Close` releases the connection |
+| `CreateShellSession` / `TerminateSession` | **Unreleased (main)**. Open or end one related shell. Stopping the VM ends all shells |
 | `Exec` / `Wait` | Execute a command in a worker / wait for its main process |
 | `Start` / `Stop` / `Remove` | Restart a stopped worker / stop it and revoke its auth token / remove its resources |
 | `Request` / `RemoveRequest` | Query durable launch state by request ID / retry cleanup after a lost response |

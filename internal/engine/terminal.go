@@ -26,7 +26,11 @@ type terminalIO struct {
 }
 
 func openTerminalIO(dir string, base *loggingIO, limit int64) (*terminalIO, error) {
-	t, path, err := openOutputCollector(dir, "terminal.fifo", base, limit)
+	return openSessionIO(dir, base, limit, nil)
+}
+
+func openSessionIO(dir string, base *loggingIO, limit int64, screen io.Writer) (*terminalIO, error) {
+	t, path, err := openOutputCollector(dir, "terminal.fifo", base, limit, screen)
 	if err != nil {
 		return nil, err
 	}
@@ -35,7 +39,7 @@ func openTerminalIO(dir string, base *loggingIO, limit int64) (*terminalIO, erro
 }
 
 func openRuncStdinIO(dir string, base *loggingIO, limit int64) (*terminalIO, error) {
-	t, path, err := openOutputCollector(dir, "output.fifo", base, limit)
+	t, path, err := openOutputCollector(dir, "output.fifo", base, limit, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -44,7 +48,7 @@ func openRuncStdinIO(dir string, base *loggingIO, limit int64) (*terminalIO, err
 	return t, nil
 }
 
-func openOutputCollector(dir, name string, base *loggingIO, limit int64) (*terminalIO, string, error) {
+func openOutputCollector(dir, name string, base *loggingIO, limit int64, screen io.Writer) (*terminalIO, string, error) {
 	path := filepath.Join(dir, name)
 	if err := syscall.Mkfifo(path, 0600); err != nil && !os.IsExist(err) {
 		return nil, "", err
@@ -58,6 +62,12 @@ func openOutputCollector(dir, name string, base *loggingIO, limit int64) (*termi
 		_ = unix.Close(fd)
 		return nil, "", fmt.Errorf("worker output is not a FIFO")
 	}
+	t := &terminalIO{loggingIO: base, stop: make(chan struct{}), done: make(chan struct{})}
+	// Related shells have no diagnostic log. Their view lives only in memory.
+	if screen != nil && limit == 0 {
+		go t.collect(fd, nil, screen)
+		return t, path, nil
+	}
 	log, err := os.OpenFile(filepath.Join(dir, "console.log"), os.O_CREATE|os.O_APPEND|os.O_WRONLY|syscall.O_NOFOLLOW, 0600)
 	if err != nil {
 		_ = unix.Close(fd)
@@ -69,14 +79,36 @@ func openOutputCollector(dir, name string, base *loggingIO, limit int64) (*termi
 		_ = unix.Close(fd)
 		return nil, "", err
 	}
-	t := &terminalIO{loggingIO: base, stop: make(chan struct{}), done: make(chan struct{})}
-	go t.collect(fd, log, writer)
+	var output io.Writer = writer
+	if screen != nil {
+		output = &liveOutput{screen: screen, log: writer}
+	}
+	go t.collect(fd, log, output)
 	return t, path, nil
+}
+
+type liveOutput struct{ screen, log io.Writer }
+
+func (w *liveOutput) Write(p []byte) (int, error) {
+	_, _ = w.screen.Write(p)
+	if w.log != nil {
+		if _, err := w.log.Write(p); err != nil {
+			// Unavailable diagnostic storage must not freeze the application.
+			w.log = nil
+		}
+	}
+	return len(p), nil
 }
 
 func (t *terminalIO) collect(fd int, log *os.File, writer io.Writer) {
 	defer close(t.done)
-	defer func() { _ = unix.Close(fd); _ = log.Sync(); _ = log.Close() }()
+	defer func() {
+		_ = unix.Close(fd)
+		if log != nil {
+			_ = log.Sync()
+			_ = log.Close()
+		}
+	}()
 	buf := make([]byte, 32768)
 	var drainDeadline time.Time
 	for {

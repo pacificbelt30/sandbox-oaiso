@@ -17,8 +17,8 @@
 | Configuration | Explicit Open options; no automatic loading of CLI configuration or credential profiles |
 | Credentials | Read the existing owner-only 0600 proxy admin-secret file into `Options.ProxyAdminSecret`. Real provider credentials stay in the auth proxy |
 | Workspace | Existing absolute `ProjectDir`; normal `/workspace` sharing and host-file effects apply |
-| Included | Create, launch, start, exec, get, list, wait, stop, remove, request reconciliation, quarantine, resources and capabilities; files, jobs and disk checkpoints |
-| Use Go for | PTY, streaming I/O, image builds, artifact bundles, previews, live policy changes, checkpoint retention, credential Store and case-proxy creation |
+| Included | Create, launch, start, exec, get, list, wait, stop, remove, request reconciliation, quarantine, resources and capabilities; files, jobs, disk checkpoints and interactive terminals (unreleased, main) |
+| Use Go for | Temporary PTY streams, streaming I/O, image builds, artifact bundles, previews, live policy changes, checkpoint retention, credential Store and case-proxy creation |
 
 - For writable workspaces, set `LaunchRequest.User` to the owning numeric UID/GID. Omitting it uses the image user; the SDK does not change host ownership.
 - General egress defaults to deny, as in Go. Host grants use `Options.EgressPolicy`.
@@ -132,6 +132,37 @@ node example.mjs
 - Expected output: `0 hello`. Do not log options or put secrets in argv.
 - TypeScript rejects fractions, non-finite values and unsafe integers before sending and rejects unsafe received numbers rather than returning rounded values. Use Go or Python for larger 64-bit integers.
 
+## Reattach to an interactive terminal
+
+**Unreleased (main)**. The node must advertise `terminal-sessions-v1`. Set `"Terminal": {}` in the launch request for a reconnectable 80×24 terminal. For custom dimensions use `"Terminal": {"Cols": 120, "Rows": 32}`. With an empty `Agent` the terminal runs an interactive shell. A worker created without this option retains its previous behavior.
+
+These examples use an open client and the full ID of a worker with a running primary terminal. They observe one update and release the attachment. The SDK keeps the current viewport in `view.screen`. The examples print only the frame kind and dimensions because the screen may contain sensitive content.
+
+```python
+primary = next(s for s in client.list_sessions(worker_id)
+               if s["kind"] == "primary" and s["state"] == "running")
+with client.attach(worker_id, primary["session_id"], "observe") as view:
+    frame = view.read_frame(wait_ms=1000)
+    print(frame["kind"], view.screen["cols"], view.screen["rows"])
+```
+
+```typescript
+const sessions = await client.listSessions(workerID);
+const primary = sessions?.find(s => s.kind === "primary" && s.state === "running");
+if (!primary) throw new Error("No running primary terminal");
+const view = await client.attach(workerID, primary.session_id, "observe");
+try {
+  const frame = await view.readFrame(1000);
+  console.log(frame.kind, view.screen.cols, view.screen.rows);
+} finally {
+  await view.close();
+}
+```
+
+- Use `"control"` for input. Call `view.write_input(b"pwd\r")` in Python or `await view.writeInput(Buffer.from("pwd\r"))` in TypeScript only when the guest shell is ready. The SDK serializes writes and tracks the input sequence. Acknowledgement confirms delivery of bytes. Read further frames to see the result.
+- For another shell, use `client.create_shell_session(worker_id, parent_id, request_id)` or `await client.createShellSession(workerID, parentID, requestID)`. Attach to its returned `session_id`. Closing the attachment leaves the process running. `terminate_session` or `terminateSession` ends a related shell.
+- After a lost response, reconcile the creation with the same parent, request ID and options. Never replay uncertain keystrokes. See the [terminal API](development/terminal-session-api.md) for frame formats, limits and recovery.
+
 ## Cancellation and deadlines
 
 | Operation | Cancellation means |
@@ -184,7 +215,7 @@ node example.mjs
 | Types | Existing Go JSON field names are preserved inside DTOs; consult the schema for `RequestID` versus `request_id` |
 | Units | Bytes use base64; Go DTO durations use nanoseconds, call deadlines milliseconds, stop grace seconds |
 | Bounds | 1 MiB request, 4 MiB response, 256 KiB each stdout/stderr, 16 concurrent calls; cancel bypasses active-call slots |
-| Overflow | Cancel and return `output_limit` plus partial output. Use Go streaming APIs for large output/PTY |
+| Overflow | Cancel and return `output_limit` plus partial output. Use Go streaming APIs for large output or temporary PTY streams |
 | Validation | Reject unknown/duplicate fields and malformed frames. A malformed outer frame closes the connection; reconcile active mutations |
 | Source | [JSON Schema](https://github.com/pacificbelt30/sandbox-oasis/blob/main/api/local-v1/schema.json), generated from Go DTOs and checked for CI drift |
 

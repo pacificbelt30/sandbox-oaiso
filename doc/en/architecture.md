@@ -73,6 +73,8 @@ flowchart LR
 - The node stores allocations and engine state under `/var/lib/codex-dock-node`.
 - Nonterminal logs use the shim's binary logger. Primary Kata terminals use a FIFO kept open by the shim and drained by the node; recovery resumes draining after a node restart.
 - Restarting the node does not recreate the VM. Terminal output may briefly wait while the node restarts; the shim retains stdin.
+- **Unreleased (main)**. For [reconnectable terminals](development/terminal-session-api.md), the node manages a separate PTY for the primary and each related shell. It keeps the screen and control rights in memory and sends parsed screen updates to clients. Exiting the primary process also ends the related shells.
+- The node records session and process identities. After a node restart, clients can reconnect only if the node confirms the same live process. The initial recovered screen is incomplete. Restarting the VM assigns a new session ID.
 
 - Stop records the exit code and time from containerd's exit notification.
 - When waiting for a running task to exit, a failed notification or a channel closed without a result remains an error.

@@ -7,3 +7,4 @@
 - 型・上限：[JSON Schema](https://github.com/pacificbelt30/sandbox-oasis/blob/main/api/local-v1/schema.json)。
 
 - v0.0.4の追加操作：ファイルの読書き・一覧（1回512KiB）、background job・offset付きログ、disk checkpointの保存・照会・削除・新規VMへの復元。
+- **未リリース（main）**。`"Terminal": {}`で起動したワーカーの端末は、`list_sessions`から選び、`attach`で再接続できます。`create_shell_session`で同じVMにシェルを追加できます。[対話端末の仕様](../../doc/development/terminal-session-api.md)を参照してください。

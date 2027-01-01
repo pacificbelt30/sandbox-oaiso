@@ -22,6 +22,7 @@ import (
 	"github.com/containerd/errdefs"
 	"github.com/docker/docker/api/types/container"
 	"github.com/docker/docker/pkg/stdcopy"
+	"github.com/pacificbelt30/codex-dock/internal/terminal"
 	"golang.org/x/sys/unix"
 )
 
@@ -69,6 +70,11 @@ func (b *Backend) streamHTTP(w http.ResponseWriter, r *http.Request, ctx context
 		}
 		b.mu.Unlock()
 		reply(w, jobs)
+		return
+	}
+	if action == "attach" && rec.Config.Labels[terminal.Label] != "" {
+		b.mu.Unlock()
+		http.Error(w, "use a terminal attachment", http.StatusForbidden)
 		return
 	}
 	if action == "exec" {

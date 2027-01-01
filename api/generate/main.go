@@ -82,6 +82,17 @@ func tsType(s map[string]any) string {
 	if ref, ok := s["$ref"].(string); ok {
 		return strings.TrimPrefix(ref, "#/$defs/")
 	}
+	if values, ok := s["enum"].([]any); ok {
+		options := make([]string, 0, len(values))
+		for _, v := range values {
+			encoded, err := json.Marshal(v)
+			if err != nil {
+				panic(err)
+			}
+			options = append(options, string(encoded))
+		}
+		return strings.Join(options, " | ")
+	}
 	if v, ok := s["anyOf"].([]any); ok {
 		a := []string{}
 		for _, x := range v {

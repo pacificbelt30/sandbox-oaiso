@@ -9,7 +9,10 @@ import threading
 _VERSION = 1
 _MAX_REQUEST = 1 << 20
 _MAX_RESPONSE = 4 << 20
-_MUTATIONS = frozenset({"create", "launch", "start", "stop", "remove", "remove_request", "quarantine", "exec", "write_file", "start_job", "kill_job", "checkpoint", "remove_checkpoint"})
+_MUTATIONS = frozenset({"create", "launch", "start", "stop", "remove", "remove_request", "quarantine", "exec", "write_file", "start_job", "kill_job", "checkpoint", "remove_checkpoint",
+                        "create_shell_session", "terminate_session", "attach", "write_input", "resize", "detach"})
+_TERMINALS = frozenset({"list_sessions", "get_session", "create_shell_session", "terminate_session",
+                        "attach", "read_frame", "write_input", "resize", "snapshot", "detach"})
 _CODES = frozenset({"invalid_argument", "version_mismatch", "conflict", "cleanup_pending", "outcome_unknown", "request_gone", "in_progress", "capacity", "not_found", "canceled", "deadline_exceeded", "permission_denied", "output_limit", "not_initialized", "busy", "internal", "transport_lost", "protocol_error"})
 
 
@@ -71,6 +74,12 @@ class Client:
     def submit(self, method, params=None, *, timeout_ms=180000):
         if not isinstance(method, str) or type(timeout_ms) is not int or not 0 <= timeout_ms <= 1200000:
             raise APIError("invalid_argument")
+        launch = (params or {}).get("request") if method in ("launch", "create") and isinstance(params, dict) else None
+        if method in _TERMINALS or (isinstance(launch, dict) and launch.get("Terminal") is not None):
+            methods = self.capabilities.get("methods") or []
+            if ("terminal-sessions-v1" not in (self.capabilities["node"].get("Features") or []) or
+                    method not in methods or "attach" not in methods):
+                raise APIError("version_mismatch")
         # This lock keeps numeric call IDs in wire order across caller threads.
         with self._write_lock:
             with self._lock:
@@ -228,6 +237,42 @@ class Client:
     def kill_job(self, worker_id, job_id, **kwargs):
         return self.call("kill_job", {"worker_id": worker_id, "job_id": job_id}, **kwargs)
 
+    def list_sessions(self, worker_id, **kwargs):
+        return self.call("list_sessions", {"worker_id": worker_id}, **kwargs)
+
+    def get_session(self, worker_id, session_id, **kwargs):
+        return self.call("get_session", {"worker_id": worker_id, "session_id": session_id}, **kwargs)
+
+    def create_shell_session(self, worker_id, parent_session_id, shell_request_id, *, shell="auto",
+                             working_dir="", cols=0, rows=0, **kwargs):
+        return self.call("create_shell_session", {"worker_id": worker_id, "parent_session_id": parent_session_id,
+                         "shell_request_id": shell_request_id, "shell": shell, "working_dir": working_dir,
+                         "cols": cols, "rows": rows}, **kwargs)
+
+    def terminate_session(self, worker_id, session_id, **kwargs):
+        return self.call("terminate_session", {"worker_id": worker_id, "session_id": session_id}, **kwargs)
+
+    def attach(self, worker_id, session_id, mode, *, timeout=None, timeout_ms=180000):
+        call = self.submit("attach", {"worker_id": worker_id, "session_id": session_id, "mode": mode},
+                           timeout_ms=timeout_ms)
+        try:
+            return Attachment(self, call.result(timeout))
+        except BaseException as exc:
+            if isinstance(exc, APIError) and not exc.requires_reconciliation:
+                raise
+            # A timeout can race a successful attach. Release only this call.
+            try:
+                self.detach(attach_call_id=call.id, timeout=5, timeout_ms=5000)
+            except APIError:
+                pass
+            raise
+
+    def detach(self, attachment_id=None, *, attach_call_id=None, **kwargs):
+        if (attachment_id is None) == (attach_call_id is None):
+            raise APIError("invalid_argument")
+        params = {"attachment_id": attachment_id} if attachment_id is not None else {"attach_call_id": attach_call_id}
+        return self.call("detach", params, **kwargs)
+
     def checkpoint(self, worker_id, options=None, **kwargs):
         return self.call("checkpoint", {"worker_id": worker_id, "options": options or {}}, **kwargs)
 
@@ -273,6 +318,102 @@ class Client:
                 self._process.wait(timeout=5)
         self._reader.join(timeout=2)
         self._process.stdout.close()
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        self.close()
+
+
+class Attachment:
+    """An existing PTY connection. Closing this object releases only its input rights."""
+    def __init__(self, client, result):
+        self._client = client
+        self.attachment_id = result["attachment_id"]
+        self.screen = result["screen"]
+        self._seq = 0
+        self._closed = self._uncertain = False
+        self._reading = threading.Lock()
+        self._writing = threading.Lock()
+
+    def _call(self, method, params, **kwargs):
+        if self._closed:
+            raise APIError("not_found")
+        return self._client.call(method, {"attachment_id": self.attachment_id, **params}, **kwargs)
+
+    def snapshot(self, **kwargs):
+        with self._reading:
+            self.screen = self._call("snapshot", {}, **kwargs)
+            return self.screen
+
+    def read_frame(self, wait_ms=0, **kwargs):
+        if not self._reading.acquire(blocking=False):
+            raise APIError("busy")
+        try:
+            cursor = self.screen["cursor"]
+            frame = self._call("read_frame", {"after": cursor, "wait_ms": wait_ms}, **kwargs)
+            if frame["after"] != cursor:
+                raise APIError("protocol_error")
+            kind = frame["kind"]
+            if kind == "replace":
+                self.screen = frame["screen"]
+            elif kind == "patch":
+                lines = list(self.screen["lines"])
+                for line in frame.get("lines", []):
+                    lines[line["row"]] = line
+                self.screen = {**self.screen, "lines": lines, "caret": frame["caret"],
+                               "modes": frame["modes"], "cursor": frame["cursor"]}
+            elif kind == "exit":
+                self._closed = True
+            elif kind != "idle":
+                raise APIError("protocol_error")
+            return frame
+        finally:
+            self._reading.release()
+
+    def write_input(self, data, **kwargs):
+        """Serialize pastes, awaiting each chunk. Never replay uncertain input."""
+        if not isinstance(data, bytes) or not data:
+            raise APIError("invalid_argument")
+        with self._writing:
+            if self._uncertain:
+                raise APIError("outcome_unknown", requires_reconciliation=True)
+            for offset in range(0, len(data), 65536):
+                chunk = data[offset:offset + 65536]
+                seq = self._seq + 1
+                try:
+                    result = self._call("write_input", {"seq": seq, "data": base64.b64encode(chunk).decode("ascii")},
+                                        **kwargs)
+                    if result.get("seq") != seq or result.get("accepted") != len(chunk):
+                        raise APIError("protocol_error", requires_reconciliation=True)
+                except APIError as exc:
+                    self._uncertain = exc.requires_reconciliation or offset > 0
+                    if offset:
+                        exc.requires_reconciliation = True
+                    raise
+                except BaseException:
+                    # A local interrupt can occur while the node accepts bytes.
+                    self._uncertain = True
+                    raise
+                self._seq = seq
+            return {"seq": self._seq, "accepted": len(data)}
+
+    def resize(self, cols, rows, **kwargs):
+        with self._writing:
+            return self._call("resize", {"cols": cols, "rows": rows}, **kwargs)
+
+    def detach(self, **kwargs):
+        if not self._closed:
+            self._closed = True
+            try:
+                return self._client.detach(self.attachment_id, **kwargs)
+            except APIError:
+                self._closed = False
+                raise
+        return {"ok": True}
+
+    close = detach
 
     def __enter__(self):
         return self

@@ -89,9 +89,12 @@ func (b *Backend) recover(ctx context.Context) error {
 			return err
 		}
 		h.io = task.IO()
+		if err = b.recoverTerminals(ctx, r, task); err != nil {
+			return err
+		}
 		if r.Host.Runtime != "runc" && r.Config.Tty {
 			if _, err := os.Lstat(filepath.Join(b.path(r.ID), "terminal.fifo")); err == nil {
-				terminal, err := openTerminalIO(b.path(r.ID), &loggingIO{}, primaryOutputLimit)
+				terminal, err := openSessionIO(b.path(r.ID), &loggingIO{}, primaryOutputLimit, b.primaryView(r))
 				if err != nil {
 					return err
 				}
@@ -150,7 +153,6 @@ func (b *Backend) watch(cid string, h *hub, task cd.Task, wait <-chan cd.ExitSta
 		b.observeResources(r)
 		r.ExitCode = int(code)
 		r.FinishedAt = at.Format(time.RFC3339Nano)
-		err = b.save(r)
 	}
 	b.closePorts(cid)
 	if h.io != nil {
@@ -165,6 +167,12 @@ func (b *Backend) watch(cid string, h *hub, task cd.Task, wait <-chan cd.ExitSta
 	}
 	_ = h.Close()
 	delete(b.hubs, cid)
+	if err == nil && waitErr == nil {
+		b.endTerminals(r)
+		err = b.save(r)
+	} else {
+		b.closeTerminals(cid)
+	}
 	if err == nil && waitErr == nil {
 		err = b.deleteTask(ctx, r, task)
 	}

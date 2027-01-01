@@ -259,6 +259,19 @@ func (m *Manager) RetryCleanup(force bool) error {
 	return failures
 }
 
+func (m *Manager) cleanupForWorker(v container.InspectResponse, force bool) (cleanupRecord, error) {
+	if v.ContainerJSONBase == nil || v.Config == nil || v.HostConfig == nil || v.Config.Labels[labelManaged] != "true" {
+		return cleanupRecord{}, fmt.Errorf("refusing to remove an unmanaged/incomplete worker")
+	}
+	labels := map[string]string{}
+	for _, key := range []string{labelManaged, labelIsolation, labelRuntime, labelProxyHosts, labelAllocation, labelProfile, labelPrefix + "network-id", labelPrefix + "worktree", labelPrefix + "proxy-admin-url", labelPrefix + "proxy-container-url", labelPrefix + "token-ttl"} {
+		if value, ok := v.Config.Labels[key]; ok {
+			labels[key] = value
+		}
+	}
+	return cleanupRecord{Version: 1, Endpoint: m.cli.DaemonHost(), ID: v.ID, Name: v.Name, Labels: labels, Mounts: v.HostConfig.Mounts, Placeholder: workerPlaceholder(v), Force: force}, nil
+}
+
 func (m *Manager) removeDurably(parent context.Context, value string, force bool) error {
 	ctx, cancel := context.WithTimeout(parent, 90*time.Second)
 	defer cancel()
@@ -272,26 +285,26 @@ func (m *Manager) removeDurably(parent context.Context, value string, force bool
 		if err != nil {
 			return err
 		}
+		record.Force = record.Force || force
 	} else {
-		if v.ContainerJSONBase == nil || v.Config == nil || v.HostConfig == nil || v.Config.Labels[labelManaged] != "true" {
-			return fmt.Errorf("refusing to remove an unmanaged/incomplete worker")
+		record, err = m.cleanupForWorker(v, force)
+		if err != nil {
+			return err
 		}
-		labels := map[string]string{}
-		for _, key := range []string{labelManaged, labelIsolation, labelRuntime, labelProxyHosts, labelAllocation, labelProfile, labelPrefix + "network-id", labelPrefix + "worktree", labelPrefix + "proxy-admin-url", labelPrefix + "proxy-container-url", labelPrefix + "token-ttl"} {
-			if value, ok := v.Config.Labels[key]; ok {
-				labels[key] = value
-			}
-		}
-		record = cleanupRecord{Version: 1, Endpoint: m.cli.DaemonHost(), ID: v.ID, Name: v.Name, Labels: labels, Mounts: v.HostConfig.Mounts, Placeholder: workerPlaceholder(v), Force: force}
 	}
 	unlock, err := m.lockCleanup(ctx, record.ID)
 	if err != nil {
 		return err
 	}
 	defer unlock()
+	return m.removeLocked(ctx, record)
+}
+
+func (m *Manager) removeLocked(ctx context.Context, record cleanupRecord) error {
+	var err error
 	if saved, err := m.readCleanup(record.ID); err == nil {
+		saved.Force = saved.Force || record.Force
 		record = saved
-		record.Force = record.Force || force
 	} else if !os.IsNotExist(err) {
 		return err
 	}
@@ -303,7 +316,7 @@ func (m *Manager) removeDurably(parent context.Context, value string, force bool
 	if err = m.removeContainerConfirmed(ctx, record.ID, record.Force); err != nil {
 		return err
 	}
-	v = recordInspection(record)
+	v := recordInspection(record)
 	revokeErr := m.revokeWorkerTokenChecked(v)
 	if record.Labels[labelIsolation] == RuntimeKata {
 		var proxies []string

@@ -23,6 +23,7 @@ const fixtureSecret = "fixture-private-secret-must-never-be-serialized"
 
 type fakeBackend struct {
 	Backend
+	fixtureTerminals
 	mu       sync.Mutex
 	files    map[string][]byte
 	launches map[string]cxd.LaunchRequest
@@ -32,9 +33,9 @@ type fakeBackend struct {
 func newFake() *fakeBackend {
 	return &fakeBackend{launches: map[string]cxd.LaunchRequest{}, workers: map[string]cxd.Worker{}}
 }
-func (*fakeBackend) Close() error { return nil }
+func (b *fakeBackend) Close() error { b.close(); return nil }
 func (*fakeBackend) Capabilities() cxd.Capabilities {
-	return cxd.Capabilities{BuildVersion: "fixture", ProtocolVersion: 2, Features: []string{"staged-create-v1"}}
+	return cxd.Capabilities{BuildVersion: "fixture", ProtocolVersion: 2, Features: []string{"staged-create-v1", cxd.TerminalFeature}}
 }
 func (*fakeBackend) ProxyCapabilities(context.Context) (cxd.ProxyCapabilities, error) {
 	return cxd.ProxyCapabilities{WorkerMTLS: true}, nil

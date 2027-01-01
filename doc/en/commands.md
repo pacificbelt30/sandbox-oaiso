@@ -31,6 +31,9 @@
 | [`oaiso vm`](../vm.md) | Reconcile and manage Kata VMs | ps / inspect / start / stop / rm / prune |
 | [`oaiso start`](commands/worker.md) | Restart retained worker | Same ID, restored authentication |
 | [`oaiso exec`](commands/worker.md) | Run a command in an existing worker | Timeout, stdin, JSON result |
+| [`oaiso sessions`](commands/worker.md#return-to-a-running-terminal) | List terminals or end one related shell (unreleased, main) | `--json`, `--terminate` |
+| [`oaiso attach`](commands/worker.md#return-to-a-running-terminal) | Resume or watch a terminal (unreleased, main) | `--session`, `--observe` |
+| [`oaiso shell`](commands/worker.md#return-to-a-running-terminal) | Open a related shell in the VM (unreleased, main) | `--parent`, `--workdir`, `--shell`, `--request-id` |
 | [`oaiso connect`](commands/worker.md#oaiso-connect) | Open a separate PTY in a worker | `--start`, `--shell`, `--workdir` |
 | [`oaiso wait`](commands/worker.md) | Wait for a worker to exit | Exit code, timeout, JSON result |
 | [`oaiso proxy`](commands/proxy.md) | Manage the auth proxy | build / run / serve / stop / rm, [status / inspect / console / ui](commands/proxy.md#inspect-and-control-auth-proxy-sessions), [traffic / diagnose / events / alerts](commands/proxy.md#investigate-traffic-and-authentication) (unreleased, main) |

@@ -122,6 +122,7 @@ nav:
       - テストと動作確認: testing.md
       - 通信・失効の受け入れ検査: development/network-acceptance.md
       - 今後の対応: future-work.md
+      - 対話端末の接続・切断API: development/terminal-session-api.md
       - 機能と安全性の改善候補: development/improvements.md
       - 認証・通信・障害の自動検査: development/security-tests.md
       - 更新候補の確認: development/candidate-qualification.md
@@ -202,6 +203,7 @@ nav:
               - Networking: en/network.md
           - Upstream compatibility: en/upstream-compatibility.md
           - Future work: en/future-work.md
+          - Terminal attach and detach API: en/development/terminal-session-api.md
           - Feature and security improvements: en/development/improvements.md
           - Security boundary tests: en/development/security-tests.md
           - Candidate qualification: en/development/candidate-qualification.md

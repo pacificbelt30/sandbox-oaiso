@@ -97,6 +97,9 @@ func Serve(parent context.Context, input io.ReadCloser, output io.Writer, factor
 			timeout = 180000
 		}
 		callCtx, stop := context.WithTimeout(ctx, time.Duration(timeout)*time.Millisecond)
+		if req.Method == "attach" {
+			s.terminals.begin(req.ID, stop)
+		}
 		s.active[req.ID] = stop
 		s.wg.Add(1)
 		s.mu.Unlock()
@@ -105,10 +108,13 @@ func Serve(parent context.Context, input io.ReadCloser, output io.Writer, factor
 			defer stop()
 			defer func() { s.mu.Lock(); delete(s.active, req.ID); s.mu.Unlock() }()
 			result, err := s.dispatch(callCtx, req)
+			if req.Method == "attach" {
+				s.terminals.finish(req.ID)
+			}
 			// Keep backpressure within the active-call bound until the reply
 			// is written. A caller that stops reading cannot queue unbounded
 			// completed responses and their goroutines.
-			s.reply(Response{ID: req.ID, Result: result, Error: wireError(err, mutating(req.Method))})
+			s.reply(Response{ID: req.ID, Result: result, Error: wireError(err, needsReconciliation(req.Method, err))})
 		}()
 	}
 	if scanner.Err() != nil && ctx.Err() == nil {
@@ -118,16 +124,18 @@ func Serve(parent context.Context, input io.ReadCloser, output io.Writer, factor
 }
 
 type server struct {
-	ctx      context.Context
-	cancel   context.CancelFunc
-	output   io.Writer
-	factory  Factory
-	outputMu sync.Mutex
-	mu       sync.Mutex
-	wg       sync.WaitGroup
-	active   map[uint64]context.CancelFunc
-	backend  Backend
-	opening  bool
+	terminals     terminalRegistry
+	waitingFrames int
+	ctx           context.Context
+	cancel        context.CancelFunc
+	output        io.Writer
+	factory       Factory
+	outputMu      sync.Mutex
+	mu            sync.Mutex
+	wg            sync.WaitGroup
+	active        map[uint64]context.CancelFunc
+	backend       Backend
+	opening       bool
 }
 
 func (s *server) reply(r Response) {
@@ -190,6 +198,8 @@ func (s *server) dispatch(ctx context.Context, r Request) (any, error) {
 		return result, err
 	}
 	switch r.Method {
+	case "list_sessions", "get_session", "create_shell_session", "terminate_session", "attach", "snapshot", "read_frame", "write_input", "resize", "detach":
+		return s.terminalDispatch(ctx, b, r)
 	case "capabilities", "proxy_capabilities", "profiles", "resource_policies", "list":
 		if decode(r.Params, &struct{}{}) != nil {
 			return nil, errInvalid
@@ -210,6 +220,14 @@ func (s *server) dispatch(ctx context.Context, r Request) (any, error) {
 		var p LaunchParams
 		if decode(r.Params, &p) != nil || p.Request.RequestID == "" || len(p.Request.RequestID) > 256 || !filepath.IsAbs(p.Request.ProjectDir) {
 			return nil, errInvalid
+		}
+		if p.Request.Terminal != nil {
+			if !slices.Contains(b.Capabilities().Features, cxd.TerminalFeature) {
+				return nil, cxd.ErrVersionMismatch
+			}
+			if _, err := cxd.Size(*p.Request.Terminal).Initial(); err != nil {
+				return nil, errInvalid
+			}
 		}
 		if r.Method == "create" {
 			return b.Create(ctx, p.Request)
@@ -304,6 +322,22 @@ func mutating(name string) bool {
 	return false
 }
 
+// A rejected handle or terminal mutation has not reached the PTY. A joined
+// outcome-unknown or cleanup error still takes precedence.
+func needsReconciliation(method string, err error) bool {
+	if err == nil || !mutating(method) {
+		return false
+	}
+	switch method {
+	case "attach", "write_input", "resize", "detach", "create_shell_session", "terminate_session":
+		if errors.Is(err, cxd.ErrOutcomeUnknown) || errors.Is(err, cxd.ErrCleanupPending) {
+			return true
+		}
+		return !errors.Is(err, cxd.ErrPermissionDenied) && !errors.Is(err, cxd.ErrNotFound) && !errors.Is(err, cxd.ErrCapacity)
+	}
+	return true
+}
+
 type limitedOutput struct {
 	buffer   bytes.Buffer
 	exceeded bool
@@ -323,6 +357,15 @@ func (w *limitedOutput) Write(p []byte) (int, error) {
 func wireError(err error, mutation bool) *Error {
 	if err == nil {
 		return nil
+	}
+	if errors.Is(err, cxd.ErrBusy) {
+		err = errors.Join(err, errBusy)
+	}
+	if errors.Is(err, cxd.ErrInvalidArgument) {
+		err = errors.Join(err, errInvalid)
+	}
+	if errors.Is(err, cxd.ErrPermissionDenied) {
+		err = errors.Join(err, os.ErrPermission)
 	}
 	var codes []string
 	for _, category := range []struct {

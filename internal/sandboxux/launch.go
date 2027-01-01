@@ -165,7 +165,11 @@ func PrepareLaunch(spec LaunchSpec) (LaunchSpec, []string, error) {
 	default:
 		return spec, nil, fmt.Errorf("choose an egress mode")
 	}
-	args = append(args, "--headless", "--task-file", "-")
+	if spec.Command == "" {
+		args = append(args, "--terminal=on")
+	} else {
+		args = append(args, "--headless", "--task-file", "-")
+	}
 	return spec, args, nil
 }
 
@@ -222,13 +226,9 @@ func (l *CLILauncher) Launch(ctx context.Context, spec LaunchSpec) (LaunchResult
 	if spec.Workspace == "copy" && result.Workspace != "" {
 		c.Dir = result.Workspace
 	}
-	command := spec.Command
-	if command == "" {
-		// A detached interactive shell receives EOF. Keep the sandbox alive;
-		// the dashboard opens a separate verified exec shell when connecting.
-		command = "exec sleep infinity"
+	if spec.Command != "" {
+		c.Stdin = strings.NewReader(spec.Command)
 	}
-	c.Stdin = strings.NewReader(command)
 	if passphrase != nil {
 		c.ExtraFiles = []*os.File{passphrase}
 	}

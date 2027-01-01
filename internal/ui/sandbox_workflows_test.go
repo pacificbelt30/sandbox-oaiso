@@ -26,7 +26,7 @@ func TestEnvironmentSaveAndLoadRequireSeparateReviews(t *testing.T) {
 	d.createForm(kataguard.ResourceProfiles(), storageinfo.Status{}, nil)
 	_, page := d.pages.GetFrontPage()
 	form := page.(*tview.Flex).GetItem(0).(*tview.Form)
-	form.GetFormItemByLabel("Command (blank: keep alive)").(*tview.TextArea).SetText("printf '[red]日本語'", true)
+	form.GetFormItemByLabel("Command (blank: shell)").(*tview.TextArea).SetText("printf '[red]日本語'", true)
 	form.GetInputCapture()(tcell.NewEventKey(tcell.KeyCtrlS, 0, 0))
 	_, page = d.pages.GetFrontPage()
 	save := page.(*tview.Form)

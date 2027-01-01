@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/pacificbelt30/codex-dock/internal/agentpolicy"
+	"github.com/pacificbelt30/codex-dock/internal/terminal"
 	"github.com/pacificbelt30/codex-dock/internal/workerpolicy"
 
 	"github.com/pacificbelt30/codex-dock/pkg/cxd/identity"
@@ -102,6 +103,7 @@ type MountSpec struct {
 
 // RunOptions holds all options for starting a sandboxed container.
 type RunOptions struct {
+	Terminal *terminal.TerminalOptions
 	// CreateOnly materializes a Kata worker without booting user code or issuing
 	// a live token. StartContext performs verification and activation later.
 	CreateOnly bool

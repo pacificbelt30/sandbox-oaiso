@@ -14,11 +14,15 @@ import (
 func (b *Backend) failedStart(ctx context.Context, r *record, c cd.Container, cause error) error {
 	b.closePorts(r.ID)
 	if h := b.hubs[r.ID]; h != nil {
+		if h.io != nil {
+			h.io.Cancel()
+		}
 		_ = h.Close()
 		delete(b.hubs, r.ID)
 	}
 	r.FailedCreate = true
 	r.ExitCode = 125
+	b.endTerminals(r)
 	r.FinishedAt = time.Now().UTC().Format(time.RFC3339Nano)
 	if err := b.save(r); err != nil {
 		return errors.Join(cause, err)

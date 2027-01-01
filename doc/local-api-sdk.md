@@ -18,8 +18,8 @@
 | 設定 | `open`へ明示。CLIの設定ファイル・認証profileは自動で読み込まない |
 | 認証 | Proxy管理secretを既存の0600ファイルから読み、`Options.ProxyAdminSecret`へ渡す。実APIキー・OAuthは認証Proxyに保持 |
 | 作業ファイル | `ProjectDir`は実在する絶対パス。通常の`/workspace`共有と同じ影響がある |
-| 対応操作 | `create`・`launch`・`start`・`exec`・`get`・`list`・`wait`・`stop`・`remove`・`request`・`remove_request`・`quarantine`・資源とcapabilityの照会。加えてfiles・jobs・checkpoint |
-| Go APIで行う操作 | PTY・入出力stream・image build・成果物tar・プレビュー・通信規則の即時変更・checkpointの保持管理・StoreやケースProxyの作成など |
+| 対応操作 | `create`・`launch`・`start`・`exec`・`get`・`list`・`wait`・`stop`・`remove`・`request`・`remove_request`・`quarantine`・資源とcapabilityの照会。加えてfiles・jobs・checkpoint・対話端末（未リリース、main） |
+| Go APIで行う操作 | 一時PTYの入出力stream・image build・成果物tar・プレビュー・通信規則の即時変更・checkpointの保持管理・StoreやケースProxyの作成など |
 
 - 一般通信はGo APIと同じく既定拒否。許可を追加する場合は`Options.EgressPolicy`を設定します。
 - 作業ファイルへ書き込む場合は、所有者に合う数値UID/GIDを`LaunchRequest.User`へ指定します。省略時はイメージのユーザーを使用し、SDKは所有者を変更しません。
@@ -140,6 +140,37 @@ node example.mjs
 - 出力例は`0 hello`。認証情報を`console.log`や起動引数へ渡しません。
 - TypeScriptの数値は安全な整数の範囲で指定します。非有限値・小数・安全範囲外の整数は送信前に拒否し、受信時も丸めた値を返しません。大きな64 bit整数を必要とする場合はGoまたはPythonを使います。
 
+## 実行中の対話端末に再接続する
+
+**未リリース（main）**。nodeの`terminal-sessions-v1`対応が必要です。起動要求に`"Terminal": {}`を加えると、再接続できる80列×24行の端末を作ります。サイズを指定する場合は`"Terminal": {"Cols": 120, "Rows": 32}`とします。`Agent`が空なら対話シェルが起動します。端末指定を省略すると従来の動作を維持します。
+
+次の例では、接続済みの`client`と、メイン端末が動作中のワーカーの完全IDを使います。閲覧専用で1回更新を読み、接続を解放します。SDKが`view.screen`に現在の画面を保持します。画面には機密情報が含まれる可能性があるため、例では更新の種類とサイズだけを表示します。
+
+```python
+primary = next(s for s in client.list_sessions(worker_id)
+               if s["kind"] == "primary" and s["state"] == "running")
+with client.attach(worker_id, primary["session_id"], "observe") as view:
+    frame = view.read_frame(wait_ms=1000)
+    print(frame["kind"], view.screen["cols"], view.screen["rows"])
+```
+
+```typescript
+const sessions = await client.listSessions(workerID);
+const primary = sessions?.find(s => s.kind === "primary" && s.state === "running");
+if (!primary) throw new Error("No running primary terminal");
+const view = await client.attach(workerID, primary.session_id, "observe");
+try {
+  const frame = await view.readFrame(1000);
+  console.log(frame.kind, view.screen.cols, view.screen.rows);
+} finally {
+  await view.close();
+}
+```
+
+- 入力には`"control"`を指定します。ゲストのシェルが入力待ちであることを確認してから、Pythonでは`view.write_input(b"pwd\r")`、TypeScriptでは`await view.writeInput(Buffer.from("pwd\r"))`を呼びます。SDKが入力を直列化し、連番を管理します。成功応答はバイト列の引き渡しを表します。実行結果は次の画面更新で確認します。
+- 関連シェルは`client.create_shell_session(worker_id, parent_id, request_id)`または`await client.createShellSession(workerID, parentID, requestID)`で作成し、戻り値の`session_id`に接続します。切断してもシェルは残ります。関連シェルを終了するには`terminate_session`または`terminateSession`を使います。
+- 作成応答を失った場合は同じ親・同じ要求ID・同じ指定で照合します。成否が分からない入力を再送しないでください。画面形式、上限、復旧方法は[対話端末API](development/terminal-session-api.md)を参照してください。
+
 ## 取消・タイムアウト
 
 | 操作 | 取消の意味 |
@@ -193,7 +224,7 @@ node example.mjs
 | 型 | Options・LaunchRequest・WorkerなどはGo DTOのJSON名を維持。`RequestID`と`request_id`などの綴りは仕様を参照 |
 | バイト列・時間 | 入出力はbase64。Go DTOのdurationはナノ秒、call期限はミリ秒、stop猶予は秒 |
 | 上限 | 要求1 MiB、応答4 MiB、exec出力はstdout・stderr各256 KiB、同時処理16 call。取消は枠外で受付 |
-| 超過 | 出力超過は処理を取消し、`output_limit`と部分出力を返す。大量出力・PTY・継続streamはGo APIを使用 |
+| 超過 | 出力超過は処理を取消し、`output_limit`と部分出力を返す。大量出力・一時PTY・継続streamはGo APIを使用 |
 | JSON検査 | 未知フィールド・重複キー・不正なframeを拒否。不正な外側frameでは接続を終了し、処理中の変更は照合が必要 |
 | 保存・再生成 | [JSON Schema](https://github.com/pacificbelt30/sandbox-oasis/blob/main/api/local-v1/schema.json)。Go DTOから生成し、CIで差分を検出 |
 

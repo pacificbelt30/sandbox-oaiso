@@ -9,6 +9,7 @@
 - この権限では任意のイメージ、コマンド、ホストマウントを指定できるため、信頼したホストプロセスだけに付与してください。
 
 - Python・TypeScriptと機械可読仕様：[ローカルAPI・SDK](local-api-sdk.md)（v0.0.4）。
+- **未リリース（main）**。`LaunchRequest.Terminal`に`&cxd.TerminalOptions{}`を指定すると、[再接続できる対話端末と関連シェル](development/terminal-session-api.md)を利用できます。`StartSession`（v0.0.2以降）の一時セッションは従来どおり切断時に終了します。
 
 ## 利用前の準備
 
@@ -47,6 +48,8 @@
 |---|---|
 | `Launch(ctx, request)` | `RequestID` を使ってワーカーを作成・起動し、IDを返す。`ProjectDir` は絶対パス。作成と初回起動を分ける場合は `Create` → `Start` を使う |
 | `Get` / `List` | ワーカーの状態を照会する |
+| `ListSessions` / `GetSession` / `Attach` | **未リリース（main）**。ワーカーIDとセッションIDで、稼働中のKata端末を操作・閲覧する。`Attachment.Close`は接続だけを解放 |
+| `CreateShellSession` / `TerminateSession` | **未リリース（main）**。関連シェルを作成、または指定した1つを終了。VMの停止で全シェルが終了 |
 | `Exec` / `Wait` | 既存ワーカーでコマンドを実行する／メインプロセスの終了を待つ |
 | `Create(ctx, request)` | 初回起動前のKataワーカーを作成。VM・hook・agent・生きたトークンは開始しない。作成と起動を分ける場合に使用 |
 | `ResourceUsage(ctx, worker)` | 検証済みVMのホストcgroupの現在値・peak・OOM kill数と、資源プロファイルの上限を別々に取得 |

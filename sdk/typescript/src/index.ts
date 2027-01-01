@@ -1,11 +1,13 @@
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
-import type { MethodParams, MethodResults, Options, LaunchRequest, APIExecResult, APICapabilities } from './types.js';
+import type { MethodParams, MethodResults, Options, LaunchRequest, APIExecResult, APICapabilities, Screen, Frame, WriteResult } from './types.js';
 export type * from './types.js';
 
 type Method = keyof MethodParams;
 export interface CallOptions { signal?: AbortSignal; timeoutMs?: number }
 export interface Call<T> { id: number; result: Promise<T>; cancel: () => Promise<MethodResults['cancel']> }
-const mutations = new Set<string>(['create','launch','start','stop','remove','remove_request','quarantine','exec','write_file','start_job','kill_job','checkpoint','remove_checkpoint']);
+const mutations = new Set<string>(['create','launch','start','stop','remove','remove_request','quarantine','exec','write_file','start_job','kill_job','checkpoint','remove_checkpoint',
+  'create_shell_session','terminate_session','attach','write_input','resize','detach']);
+const terminals = new Set<string>(['list_sessions','get_session','create_shell_session','terminate_session','attach','read_frame','write_input','resize','snapshot','detach']);
 const codes = new Set(['invalid_argument','version_mismatch','conflict','cleanup_pending','outcome_unknown','request_gone','in_progress','capacity','not_found','canceled','deadline_exceeded','permission_denied','output_limit','not_initialized','busy','internal','transport_lost','protocol_error']);
 
 export class APIError extends Error {
@@ -57,6 +59,10 @@ export class Client {
   submit<M extends Method>(method: M, params: MethodParams[M], options: CallOptions = {}): Call<MethodResults[M]> {
     if (this.closed) throw new APIError('transport_lost');
     if (options.signal?.aborted) throw new APIError('canceled');
+    if (terminals.has(method) || (method === 'launch' || method === 'create') && (params as MethodParams['launch']).request.Terminal != null) {
+      if (!this.capabilities.node.Features?.includes('terminal-sessions-v1') || !this.capabilities.methods?.includes('attach')
+          || !this.capabilities.methods.includes(method)) throw new APIError('version_mismatch');
+    }
     const timeout = options.timeoutMs ?? 180000;
     if (!Number.isSafeInteger(timeout) || timeout < 0 || timeout > 1200000) throw new APIError('invalid_argument');
     const id = this.nextID + 1;
@@ -147,6 +153,32 @@ export class Client {
   jobLogs(workerID: string, jobID: string, offset = 0, options?: CallOptions) { return this.call('job_logs', {worker_id: workerID, job_id: jobID, offset}, options); }
   waitJob(workerID: string, jobID: string, options?: CallOptions) { return this.call('wait_job', {worker_id: workerID, job_id: jobID}, options); }
   killJob(workerID: string, jobID: string, options?: CallOptions) { return this.call('kill_job', {worker_id: workerID, job_id: jobID}, options); }
+  listSessions(workerID: string, options?: CallOptions) { return this.call('list_sessions', {worker_id: workerID}, options); }
+  getSession(workerID: string, sessionID: string, options?: CallOptions) {
+    return this.call('get_session', {worker_id: workerID, session_id: sessionID}, options);
+  }
+  createShellSession(workerID: string, parentSessionID: string, shellRequestID: string,
+                     input: { shell?: 'auto' | 'sh' | 'bash' | 'zsh'; workingDir?: string; cols?: number; rows?: number } = {}, options?: CallOptions) {
+    return this.call('create_shell_session', {worker_id: workerID, parent_session_id: parentSessionID, shell_request_id: shellRequestID,
+      shell: input.shell, working_dir: input.workingDir, cols: input.cols, rows: input.rows}, options);
+  }
+  terminateSession(workerID: string, sessionID: string, options?: CallOptions) {
+    return this.call('terminate_session', {worker_id: workerID, session_id: sessionID}, options);
+  }
+  async attach(workerID: string, sessionID: string, mode: 'control' | 'observe', options?: CallOptions): Promise<Attachment> {
+    const call = this.submit('attach', {worker_id: workerID, session_id: sessionID, mode}, options);
+    try {
+      return new Attachment(this, await call.result);
+    } catch (err) {
+      if (err instanceof APIError && !err.requiresReconciliation) throw err;
+      // An abort can race a committed attach. Never cancel an unrelated tab.
+      try { await this.detach({attach_call_id: call.id}, {timeoutMs: 5000}); } catch { /* preserve original outcome */ }
+      throw err;
+    }
+  }
+  detach(target: {attachment_id: string} | {attach_call_id: number}, options?: CallOptions) {
+    return this.call('detach', target, options);
+  }
   checkpoint(workerID: string, input: MethodParams['checkpoint']['options'] = {}, options?: CallOptions) { return this.call('checkpoint', {worker_id: workerID, options: input}, options); }
   checkpoints(options?: CallOptions) { return this.call('checkpoints', {}, options); }
   inspectCheckpoint(id: string, options?: CallOptions) { return this.call('inspect_checkpoint', {checkpoint_id: id, options: {}}, options); }
@@ -173,4 +205,109 @@ export class Client {
     })();
     return this.closing;
   }
+}
+
+/** A single PTY connection. Detaching never stops the VM or the shell. */
+export class Attachment {
+  readonly #client: Client;
+  readonly #id: string;
+  #screen: Screen;
+  #seq = 0;
+  #uncertain = false;
+  #reading = false;
+  #writes: Promise<void> = Promise.resolve();
+  #closing?: Promise<MethodResults['detach']>;
+
+  constructor(client: Client, result: MethodResults['attach']) {
+    this.#client = client;
+    this.#id = result.attachment_id;
+    this.#screen = result.screen;
+  }
+  get attachmentID(): string { return this.#id; }
+  get screen(): Screen { return this.#screen; }
+
+  #checkOpen(): void { if (this.#closing) throw new APIError('not_found'); }
+
+  async snapshot(options?: CallOptions): Promise<Screen> {
+    this.#checkOpen();
+    if (this.#reading) throw new APIError('busy');
+    this.#reading = true;
+    try {
+      this.#screen = await this.#client.call('snapshot', {attachment_id: this.#id}, options);
+      return this.#screen;
+    } finally { this.#reading = false; }
+  }
+
+  async readFrame(waitMs = 0, options?: CallOptions): Promise<Frame> {
+    this.#checkOpen();
+    if (this.#reading) throw new APIError('busy');
+    this.#reading = true;
+    try {
+      const after = this.#screen.cursor;
+      const frame = await this.#client.call('read_frame', {attachment_id: this.#id, after, wait_ms: waitMs}, options);
+      if (frame.after !== after) throw new APIError('protocol_error');
+      switch (frame.kind) {
+        case 'patch': {
+          if (!frame.caret || !frame.modes) throw new APIError('protocol_error');
+          const lines = [...this.#screen.lines];
+          for (const line of frame.lines ?? []) lines[line.row] = line;
+          this.#screen = {...this.#screen, cursor: frame.cursor, lines, caret: frame.caret, modes: frame.modes};
+          break;
+        }
+        case 'replace':
+          if (!frame.screen) throw new APIError('protocol_error');
+          this.#screen = frame.screen;
+          break;
+        case 'exit': this.#closing = Promise.resolve({ok: true}); break;
+        case 'idle': break;
+        default: throw new APIError('protocol_error');
+      }
+      return frame;
+    } finally { this.#reading = false; }
+  }
+
+  #serialize<T>(fn: () => Promise<T>): Promise<T> {
+    const result = this.#writes.then(fn);
+    this.#writes = result.then(() => {}, () => {});
+    return result;
+  }
+
+  async writeInput(data: Uint8Array, options?: CallOptions): Promise<WriteResult> {
+    if (!(data instanceof Uint8Array) || !data.byteLength) throw new APIError('invalid_argument');
+    const bytes = Buffer.from(data);
+    return this.#serialize(async () => {
+      if (this.#uncertain) throw new APIError('outcome_unknown', true);
+      for (let start = 0; start < bytes.length; start += 65536) {
+        const chunk = bytes.subarray(start, start + 65536);
+        const seq = this.#seq + 1;
+        try {
+          this.#checkOpen();
+          const result = await this.#client.call('write_input', {
+            attachment_id: this.#id, seq, data: chunk.toString('base64')
+          }, options);
+          if (result.seq !== seq || result.accepted !== chunk.length) throw new APIError('protocol_error', true);
+        } catch (err) {
+          this.#uncertain = start > 0 || !(err instanceof APIError) || err.requiresReconciliation;
+          if (start > 0) throw new APIError('outcome_unknown', true);
+          throw err;
+        }
+        this.#seq = seq;
+      }
+      return {seq: this.#seq, accepted: bytes.length};
+    });
+  }
+
+  resize(cols: number, rows: number, options?: CallOptions) {
+    return this.#serialize(async () => {
+      this.#checkOpen();
+      return this.#client.call('resize', {attachment_id: this.#id, cols, rows}, options);
+    });
+  }
+
+  detach(options?: CallOptions) {
+    this.#closing ??= this.#client.detach({attachment_id: this.#id}, options)
+      .catch(err => { this.#closing = undefined; throw err; });
+    return this.#closing;
+  }
+  close() { return this.detach(); }
 }

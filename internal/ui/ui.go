@@ -137,7 +137,7 @@ func RunWithSandboxOptions(cfg sandbox.ManagerConfig, configPath, policyPath, po
 	showMain := func() {
 		pages.SwitchToPage("main")
 		app.SetFocus(table)
-		footer.SetText(dashboardHelp(false))
+		footer.SetText(dashboardHelp(views.layout.narrow))
 	}
 	desktopCtx, cancelDesktop := context.WithCancel(context.Background())
 	desktop = newSandboxDesktop(app, desktopCtx, managerDesktop(cfg, mgr, launcher), showMain, func() { go refreshData() })
@@ -245,7 +245,7 @@ func RunWithSandboxOptions(cfg sandbox.ManagerConfig, configPath, policyPath, po
 		}
 		workers = append(workers[:0], model.Visible...)
 		renderDashboard(views, model, time.Now())
-		footer.SetText(dashboardHelp(false))
+		footer.SetText(dashboardHelp(views.layout.narrow))
 	})
 	views.filter.SetDoneFunc(func(key tcell.Key) {
 		if key == tcell.KeyEscape {
@@ -254,7 +254,7 @@ func RunWithSandboxOptions(cfg sandbox.ManagerConfig, configPath, policyPath, po
 		if key == tcell.KeyEnter && views.filter.GetText() != model.Query.Raw {
 			return
 		}
-		footer.SetText(dashboardHelp(false))
+		footer.SetText(dashboardHelp(views.layout.narrow))
 		app.SetFocus(table)
 	})
 
@@ -310,12 +310,17 @@ func RunWithSandboxOptions(cfg sandbox.ManagerConfig, configPath, policyPath, po
 		case tcell.KeyF2:
 			showActions()
 			return nil
+		case tcell.KeyF3:
+			if idx >= 0 && idx < len(workers) {
+				showTerminals(dashboardCtx, app, pages, mgr, workers[idx], footer, showMain, refreshData)
+			}
+			return nil
 		case tcell.KeyTab, tcell.KeyBacktab:
 			app.SetFocus(views.actions)
 			return nil
 		case tcell.KeyEscape:
 			views.filter.SetText("")
-			footer.SetText(dashboardHelp(false))
+			footer.SetText(dashboardHelp(views.layout.narrow))
 			return nil
 		}
 		if event.Key() == tcell.KeyRune && event.Rune() == ' ' {
@@ -324,6 +329,11 @@ func RunWithSandboxOptions(cfg sandbox.ManagerConfig, configPath, policyPath, po
 		}
 
 		switch event.Rune() {
+		case '+':
+			if idx >= 0 && idx < len(workers) {
+				showTerminals(dashboardCtx, app, pages, mgr, workers[idx], footer, showMain, refreshData)
+			}
+			return nil
 		case 'n', 'N':
 			openDesktop(desktop.create)
 			return nil

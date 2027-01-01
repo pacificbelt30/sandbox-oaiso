@@ -31,6 +31,9 @@
 | [`oaiso vm`](vm.md) | Kata VMの照合と管理 | ps / inspect / start / stop / rm / prune |
 | [`oaiso start`](commands/worker.md) | 停止済みワーカーの再起動 | 同じID・認証の復元 |
 | [`oaiso exec`](commands/worker.md#oaiso-exec--既存ワーカーでの実行) | 既存ワーカーでコマンドを実行 | `--timeout`・`-i`・`--json` |
+| [`oaiso sessions`](commands/worker.md#実行中の対話端末に戻る) | 端末一覧・関連シェルの終了。未リリース（main） | `--json`・`--terminate` |
+| [`oaiso attach`](commands/worker.md#実行中の対話端末に戻る) | 端末の操作を再開・閲覧。未リリース（main） | `--session`・`--observe` |
+| [`oaiso shell`](commands/worker.md#実行中の対話端末に戻る) | 同じVMに関連シェルを作成。未リリース（main） | `--parent`・`--workdir`・`--shell`・`--request-id` |
 | [`oaiso connect`](commands/worker.md#oaiso-connect--対話shellで接続) | 既存ワーカーへ別PTYで接続 | `--start`・`--shell`・`--workdir` |
 | [`oaiso wait`](commands/worker.md#oaiso-wait--終了待ち) | ワーカーの終了を待つ | 終了コード・`--timeout`・`--json` |
 | [`oaiso proxy`](commands/proxy.md) | 認証プロキシの管理 | build / run / serve / stop / rm、未リリース（main）の [status / inspect / console / ui](commands/proxy.md#認証プロキシの状態とセッションを操作する)・[traffic / diagnose / events / alerts](commands/proxy.md#通信と認証の問題を調べる) |
