@@ -43,13 +43,14 @@ func (p *Proxy) handleOAuthTokenRefresh(w http.ResponseWriter, r *http.Request) 
 	// Codex CLI does not add custom headers when calling the refresh endpoint,
 	// so the token is passed as a query param when setting CODEX_REFRESH_TOKEN_URL_OVERRIDE.
 	cdxToken := r.URL.Query().Get("cdx")
-	if cdxToken == "" || !p.transportBound(r, cdxToken) {
+	if cdxToken == "" {
+		p.monitor.authFailure("openai-refresh", http.StatusUnauthorized, "worker_auth")
 		http.Error(w, "missing cdx param", http.StatusUnauthorized)
 		return
 	}
 
 	p.mu.RLock()
-	found := p.tokensByValue[cdxToken]
+	found := p.liveWorkerLocked(r, cdxToken, time.Now())
 	oauthMode := p.oauthCreds != nil
 	var lease context.Context
 	if found != nil {
@@ -57,7 +58,8 @@ func (p *Proxy) handleOAuthTokenRefresh(w http.ResponseWriter, r *http.Request) 
 	}
 	p.mu.RUnlock()
 
-	if found == nil || lease == nil || lease.Err() != nil || time.Now().After(found.ExpiresAt) || found.Identity.Provider == "anthropic" {
+	if found == nil || lease.Err() != nil || found.Identity.Provider == "anthropic" {
+		p.monitor.authFailure("openai-refresh", http.StatusUnauthorized, "worker_auth")
 		http.Error(w, "token invalid or expired", http.StatusUnauthorized)
 		return
 	}
@@ -169,6 +171,7 @@ func (p *Proxy) handleOAuthTokenRefresh(w http.ResponseWriter, r *http.Request) 
 
 	resp, err := p.httpClient.Do(req)
 	if err != nil {
+		p.monitor.authFailure("openai-refresh", http.StatusBadGateway, "oauth_refresh")
 		http.Error(w, "calling OAuth endpoint failed", http.StatusBadGateway)
 		return
 	}
@@ -176,10 +179,12 @@ func (p *Proxy) handleOAuthTokenRefresh(w http.ResponseWriter, r *http.Request) 
 
 	respBody, err := io.ReadAll(io.LimitReader(resp.Body, openAIRefreshResponseLimit+1))
 	if err != nil {
+		p.monitor.authFailure("openai-refresh", http.StatusInternalServerError, "oauth_refresh")
 		http.Error(w, "reading OAuth response", http.StatusInternalServerError)
 		return
 	}
 	if int64(len(respBody)) > openAIRefreshResponseLimit {
+		p.monitor.authFailure("openai-refresh", http.StatusBadGateway, "oauth_refresh")
 		http.Error(w, "OAuth response too large", http.StatusBadGateway)
 		return
 	}
@@ -191,6 +196,7 @@ func (p *Proxy) handleOAuthTokenRefresh(w http.ResponseWriter, r *http.Request) 
 	if resp.StatusCode != http.StatusOK {
 		w.Header().Set("Content-Type", "application/json")
 		w.Header().Set("Cache-Control", "no-store")
+		p.monitor.authFailure("openai-refresh", resp.StatusCode, "oauth_refresh")
 		w.WriteHeader(resp.StatusCode)
 		_ = json.NewEncoder(w).Encode(map[string]string{"error": workerRefreshErrorCode(respBody)})
 		return
@@ -198,10 +204,12 @@ func (p *Proxy) handleOAuthTokenRefresh(w http.ResponseWriter, r *http.Request) 
 
 	var tokenResp map[string]interface{}
 	if err := json.Unmarshal(respBody, &tokenResp); err != nil {
+		p.monitor.authFailure("openai-refresh", http.StatusInternalServerError, "oauth_refresh")
 		http.Error(w, "parsing OAuth response", http.StatusInternalServerError)
 		return
 	}
 	if access, ok := tokenResp["access_token"].(string); !ok || access == "" {
+		p.monitor.authFailure("openai-refresh", http.StatusBadGateway, "oauth_refresh")
 		http.Error(w, "OAuth response missing access token", http.StatusBadGateway)
 		return
 	}
@@ -226,6 +234,7 @@ func (p *Proxy) handleOAuthTokenRefresh(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	if err := p.persistOAuthState("openai", &next); err != nil {
+		p.monitor.authFailure("openai-refresh", http.StatusBadGateway, "oauth_refresh")
 		http.Error(w, "saving OAuth refresh failed", http.StatusBadGateway)
 		return
 	}

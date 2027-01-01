@@ -35,7 +35,7 @@ func newDashboardViews() dashboardViews {
 }
 
 func dashboardHelp(_ bool) string {
-	return "[yellow]N[-] New  [yellow]J[-] Jobs  [yellow]E[-] Egress  [yellow]I[-] Info  [yellow]/[-] Filter\n[yellow]Enter[-] Logs  [yellow]C[-] Connect  [yellow]?[-] Help  [yellow]Q[-] Quit"
+	return "[yellow]N[-] New  [yellow]J[-] Jobs  [yellow]E[-] Egress  [yellow]I[-] Info  [yellow]/[-] Filter\n[yellow]Enter[-] Logs  [yellow]C[-] Connect  [yellow]?[-] Help  [yellow]Q[-] Quit  [yellow]Y[-] Auth proxy"
 }
 
 type dashboardLayout struct {
@@ -177,6 +177,7 @@ S       stop the selected running worker
 R       start a stopped worker
 D       delete after confirmation
 E       view shared egress denials and review exact-host grants
+Y       auth proxy status and individual worker sessions
 A       stop every running worker after confirmation
 P / B   proxy / broker settings
 G       host agent policies: clone, edit, review, and select a default

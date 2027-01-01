@@ -147,6 +147,7 @@ func (p *Proxy) meterUsage(w http.ResponseWriter, r *http.Request) (http.Respons
 		return w, r, func() {}, true
 	}
 	deny := func(code string, status int) (http.ResponseWriter, *http.Request, func(), bool) {
+		observeResponse(r, status, code)
 		w.Header().Set("X-Cxd-Policy-Reason", code)
 		http.Error(w, code, status)
 		p.events.Add(policyevents.Event{Code: code})
@@ -210,6 +211,19 @@ func usageMetadataRoute(r *http.Request) bool {
 		return true
 	}
 	return false
+}
+
+// A transfer can hit the byte cap after headers were sent. Keep the actual
+// HTTP status and distinguish this local cutoff from an upstream stream error.
+func transferReason(err error, fallback string) string {
+	switch {
+	case errors.Is(err, usage.ErrLimit):
+		return "usage_byte_limit"
+	case errors.Is(err, usage.ErrUnavailable):
+		return "usage_state_unavailable"
+	default:
+		return fallback
+	}
 }
 
 type usageBody struct {

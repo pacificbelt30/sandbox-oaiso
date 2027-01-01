@@ -295,6 +295,18 @@ Dockerfile、テンプレート、カスタムイメージの例は[build](comma
 - 管理ファイル・profile保存先はworkspaceや追加mountへ含めないでください。
 - 管理secretの変更はworkerを退避した後、Proxyを明示的に再作成して行います。
 
+**未リリース（main）の[認証プロキシのコンソール](commands/proxy.md#認証プロキシの状態とセッションを操作する)**
+
+- `proxy status` などと TUI は `[proxy]` の `admin_url` と管理用の秘密情報を使います。選択した `--auth-profile` または `auth_profile` と接続先が異なる場合は拒否します。
+- 値もファイルも指定しない場合、`http://127.0.0.1:18081` と `http://localhost:18081` だけで `~/.config/codex-dock/proxy-admin-secret` を自動で読みます。
+- 接続先を `--admin-url` で変更すると、設定や環境変数の秘密情報は引き継ぎません。`--admin-secret-file` で対象のファイルを指定します。所有者が実行ユーザーの通常ファイルで、モードは `0600`、内容は 32 バイト以上です。
+
+例ではホスト上で管理ポートを `19081` に変更済みとします。ファイル名はそのプロキシに設定したものに置き換えてください。
+
+```bash
+oaiso proxy status --admin-url http://127.0.0.1:19081 --admin-secret-file "$HOME/.config/codex-dock/other-admin-secret"
+```
+
 - `container_url` はワーカーが使うURL、`admin_url` はホストCLIが使うURLです。
 - 一般通信用のURLは `run --http-proxy-url` で指定します。
 - 旧 `firewall.proxy_container_url` は互換用に読み込みますが、新規設定には `[proxy]` を使ってください。

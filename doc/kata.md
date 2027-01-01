@@ -47,7 +47,7 @@ buildctl → 独立BuildKit → OCI archive → 同じcontainerd namespace
 
 ```bash
 git clone https://github.com/pacificbelt30/sandbox-oaiso.git
-cd sandbox-oasis
+cd sandbox-oaiso
 ```
 
 - 公式リリースの配布物とSHA256を確認し、新しい作業ディレクトリへ展開する。

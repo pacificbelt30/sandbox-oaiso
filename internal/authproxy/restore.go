@@ -87,7 +87,7 @@ func (p *Proxy) RestoreTokenWithUsage(name, token string, ttl int, id identity.I
 		rec.cancel()
 		return fmt.Errorf("placeholder already belongs to another worker")
 	}
-	p.replaceTokenLocked(rec)
+	p.replaceTokenLocked(rec, "restore")
 	activated = true
 	if rec.UsagePolicy != nil {
 		if p.usageBindings == nil {

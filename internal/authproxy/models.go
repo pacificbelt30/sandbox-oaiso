@@ -27,6 +27,7 @@ func (p *Proxy) authorizeModel(w http.ResponseWriter, r *http.Request) bool {
 		return true
 	}
 	deny := func(code string, status int) bool {
+		observeResponse(r, status, code)
 		w.Header().Set("X-Cxd-Policy-Reason", code)
 		http.Error(w, code, status)
 		return false

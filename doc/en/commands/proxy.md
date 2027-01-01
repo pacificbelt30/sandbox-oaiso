@@ -40,6 +40,121 @@ oaiso proxy run
 - An [independent profile](auth.md#independent-profiles) selected by `--auth-profile NAME` mounts only its directory read-write for refresh and does not load host authentication.
 - Old layouts, policy mismatches and missing worker-auth capability are rejected rather than silently updating existing containers.
 
+## Inspect and control auth proxy sessions
+
+**Unreleased (main)**. Run these commands from any directory as the host user who started the proxy.
+Use a running, compatible auth proxy with a separate admin listener and an admin secret.
+Local defaults use the managed secret file automatically. For other endpoints, see [connection settings](../configuration.md#proxy-settings).
+
+### Check status
+
+1. Check uptime, provider modes, model and connection limits, and unexpired sessions.
+
+    ```bash
+    oaiso proxy status
+    ```
+
+2. Pick a name from the `WORKER` column and replace `demo` below.
+
+    ```bash
+    oaiso proxy inspect demo
+    ```
+
+- Both commands accept `--json`. Exit code 0 means the admin API returned the requested information. Provider modes reflect loaded credentials. These checks make no upstream AI calls.
+- `active` indicates a usable session and `paused` indicates suspension. With mutual TLS, `unbound` means the session has no client certificate yet and `tls-expired` means the certificate expired. Session and certificate expiry are separate.
+- `Requests` counts authenticated AI and credential broker requests for this session, including policy denials. `In flight` counts those in progress. When a budget is configured, `inspect` shows execution usage and limits under `Budget`.
+
+### Investigate traffic and authentication
+
+When responses seem slow, watch one worker at roughly two-second intervals. Press `Ctrl+C` to stop watching. Requests continue to run.
+
+```bash
+oaiso proxy traffic demo --watch
+```
+
+| Command | TUI | What it shows |
+|---|---|---|
+| `traffic` | `T` | Requests, in-flight streams, error rate and mean time to response headers |
+| `diagnose` | `D` | Pauses, certificates, budgets, recent failures within five minutes and suggested checks for local and upstream denials |
+| `events` | `E` | Issuance, restore, binding, pause, resume, disconnect, revocation, authentication denials and failures in time order |
+| `alerts` | `A` | OAuth, session and mTLS certificate expiry, plus request, token and byte budget warnings |
+
+For authentication failures, omit the worker name to inspect the whole proxy. The proxy cannot attribute unauthenticated requests to a worker. TLS failures before HTTP are outside the event history.
+
+```bash
+oaiso proxy diagnose
+```
+
+To process history in a script, read the latest ten matching events and follow new ones.
+
+```bash
+oaiso proxy events demo --limit 10 --watch --json
+```
+
+- All four commands follow `oaiso proxy` and accept an optional worker name, `--watch` and `--json`. Combining the flags prints one JSON object per update. Reading a report succeeds even if there are warnings. These checks send no notifications and do not refresh credentials.
+- Proxy totals cover AI and credential broker requests since startup, including authentication denials. Per-worker counts cover the current authenticated session. Error rate counts HTTP 400 and higher and transfer failures divided by completed requests. Canceled requests count as completed and have a separate counter.
+- Mean latency spans authentication success to response headers or the WebSocket upgrade result, including local denials. The proxy tracks elapsed time for up to 64 active requests and counts all in-flight requests.
+- The proxy keeps the latest 256 events in memory. `--limit` (`-n`) sets the initial count after filtering, from 1 through 256, default 20. Worker history includes retired and reissued sessions with the same name. Watch reports overwritten proxy events in `missed_events` and a new process in `restarted`.
+- Restart clears traffic and event history. They exclude URLs, bodies, headers and credentials. Alerts still use persisted execution budgets. See [audit records](../guides/audit.md) for durable operation history.
+- Expiry within 15 minutes or usage at 80% triggers `warning`. Within five minutes or at 90%, severity rises to `critical`. Exhaustion shows 100%. Unlimited resources have no percentage alert. Unavailable or indeterminate usage is critical.
+
+### Use the TUI
+
+Press `Y` in `oaiso ui`. The dashboard selects the current worker's session when available.
+To open only the auth proxy view without a worker node, run the following command.
+
+```bash
+oaiso proxy ui
+```
+
+1. The list refreshes about every two seconds. Press `I` for proxy details or connection errors and `R` to reload the list.
+   Use the keys above to open a monitor. Press `W` to toggle the selected worker and the entire proxy, and `PgUp` / `PgDn` to scroll. A number after `!` counts active alerts.
+2. Select a session with ↑ / ↓ and press `Enter`. Details are a snapshot. Use `Refresh` for a new reading.
+3. Use `Tab` to choose an action and `Enter` to review it. The default is `Cancel`. Select `Confirm` to proceed or `Esc` to return.
+
+### Use the interactive console
+
+```bash
+oaiso proxy console
+```
+
+At `auth-proxy>`, enter `status`, `list`, `inspect demo`, a monitor command such as `alerts demo`, or an action below.
+Review the target and effect, then type `yes` only to apply a change. Use `help` for commands and `exit` to leave.
+The console only supports admin API operations. It cannot run shell commands or retrieve credentials.
+
+| Example | Effect on this session |
+|---|---|
+| `pause demo` | Cancel in-flight requests and block new ones until resumed |
+| `resume demo` | Lift the pause and keep the original expiry, certificate, model limits and budget |
+| `disconnect demo` | Cancel in-flight requests and allow immediate retries |
+| `revoke demo` | Cancel requests and retire the session permanently. `resume` cannot restore it |
+
+Actions apply to the selected auth session, including SSE and WebSockets. The VM, general egress and other workers keep running.
+Newly issued or restored sessions, including after a worker restart, do not inherit a previous pause or revocation.
+
+- When mTLS is required and the certificate is missing or expired, only `revoke` is available. Check worker startup and whether the worker needs to restart.
+- When using an independent profile or external credential store, resume checks that the credentials have not been replaced.
+- With [auditing](../guides/audit.md) enabled, failure to save the record blocks resume. Pause, disconnect and revoke remain available.
+
+### Make a single CLI change
+
+Each action also works after `oaiso proxy` and requires `--yes`.
+To target only a reviewed session, replace `REVIEWED_REVISION` with the `Revision` from `inspect`.
+
+```bash
+oaiso proxy pause demo --revision REVIEWED_REVISION --yes
+```
+
+Success prints `Applied pause`. To resume, first check the state and then run the command below.
+
+```bash
+oaiso proxy resume demo --yes
+```
+
+- A change with `--json` returns `previous_revision` and the resulting `state` and `revision`. Revocation leaves no current revision. A legacy acknowledgement omits the new state and revision.
+- Without `--revision`, the command looks up the current session by name when it starts. A change or replacement after lookup invalidates the revision. After a failure or lost response, check `status` and `inspect` before retrying.
+- Older proxies and shared listeners cannot provide this console. Check the impact on retained workers before following the [upgrade procedure](../../operations.md#cliプロキシを更新する) (Japanese).
+
 ## Build
 
 **For development and custom proxy images built from source.**

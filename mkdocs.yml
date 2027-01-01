@@ -1,8 +1,8 @@
 site_name: 御AgentISOlation (Oaiso)
 site_description: 御AgentISOlation（Oaiso）— 開発・テスト・AIエージェントの隔離実行基盤。コマンドは oaiso。
-site_url: https://pacificbelt30.github.io/sandbox-oasis/
-repo_name: pacificbelt30/sandbox-oasis
-repo_url: https://github.com/pacificbelt30/sandbox-oasis
+site_url: https://pacificbelt30.github.io/sandbox-oaiso/
+repo_name: pacificbelt30/sandbox-oaiso
+repo_url: https://github.com/pacificbelt30/sandbox-oaiso
 
 docs_dir: doc
 

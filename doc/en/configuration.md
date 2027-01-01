@@ -288,6 +288,18 @@ Under `[proxy]`:
 - General egress uses `run --http-proxy-url`.
 - The legacy `firewall.proxy_container_url` key is still read, but use `[proxy]` for new config.
 
+**[Auth proxy console](commands/proxy.md#inspect-and-control-auth-proxy-sessions) (unreleased, main)**
+
+- The console commands and TUI use `[proxy]` settings for `admin_url` and the admin secret. A selected `--auth-profile` or `auth_profile` must match the running proxy.
+- Use either `admin_secret_file` or a value from `admin_secret` or `CODEX_DOCK_PROXY_ADMIN_SECRET`. If neither a file nor a value is specified, only `http://127.0.0.1:18081` and `http://localhost:18081` automatically use `~/.config/codex-dock/proxy-admin-secret`.
+- Changing endpoints with `--admin-url` discards configured and environment secrets. Supply the destination's `--admin-secret-file`. It must be a regular file owned by the current user with mode `0600` and a secret of at least 32 bytes.
+
+This example assumes admin port `19081` on the host. Replace the file path with the one configured for that proxy.
+
+```bash
+oaiso proxy status --admin-url http://127.0.0.1:19081 --admin-secret-file "$HOME/.config/codex-dock/other-admin-secret"
+```
+
 - On upgrade, configure host domain/CIDR grants before creating new workers, or explicitly opt into the previous behavior with `forward_default_deny = false`.
 - Existing proxies, workers and CONNECT tunnels are not changed automatically.
 - Missing explicitly selected configuration files, parse errors and invalid default-deny values fail CLI startup.

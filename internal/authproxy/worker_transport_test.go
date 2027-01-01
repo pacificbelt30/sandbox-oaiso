@@ -69,6 +69,17 @@ func TestWorkerMTLSRejectsCopiedTokensAndRetiredKeys(t *testing.T) {
 	}
 	request(firstClient, token, 204)
 	request(secondClient, token, 401)
+	changeSession(t, p, "first", Pause)
+	request(firstClient, token, 401)
+	if _, err := p.WorkerTransport(t.Context(), token, 60); err == nil {
+		t.Fatal("paused session issued a new client certificate")
+	}
+	changeSession(t, p, "first", Resume)
+	request(firstClient, token, 204)
+	request(secondClient, token, 401)
+	changeSession(t, p, "first", Disconnect)
+	request(firstClient, token, 204)
+	request(secondClient, token, 401)
 	// A live connection and the old certificate cannot reuse a restored token.
 	p.RevokeToken("first")
 	request(firstClient, token, 401)
@@ -81,7 +92,7 @@ func TestWorkerMTLSRejectsCopiedTokensAndRetiredKeys(t *testing.T) {
 	}
 	request(firstClient, token, 401)
 	request(client(fresh), token, 204)
-	if hits.Load() != 2 {
+	if hits.Load() != 4 {
 		t.Fatalf("unexpected upstream hits %d", hits.Load())
 	}
 	// TLS without a client certificate fails before any HTTP authorization.
@@ -153,6 +164,10 @@ func TestWorkerCertificateExpiryCancelsStreamBeforeTokenExpiry(t *testing.T) {
 	_, _ = io.ReadAll(response.Body)
 	if ctx.Err() != nil {
 		t.Fatal("certificate expiry failed to cancel stream")
+	}
+	detail, err := p.InspectSession(t.Context(), "short-cert")
+	if err != nil || detail.State != SessionTLSExpired || !detail.MTLSExpiresAt.Before(detail.ExpiresAt) {
+		t.Fatal("expired client certificate reported as a usable worker session", err)
 	}
 	p.mu.RLock()
 	record := p.tokensByValue[token]

@@ -42,7 +42,7 @@ func dashboardActions(worker *sandbox.Worker, tasks bool) []dashboardAction {
 	if tasks {
 		items = append(items, runeAction("Tasks and result review", "T · open the task board", 't', false))
 	}
-	return append(items, runeAction("Agent policies", "G · host-managed defaults", 'g', false), runeAction("Proxy settings", "P · general egress policy", 'p', false), runeAction("Credential broker settings", "B · configured credential routes", 'b', false), runeAction("Help", "? · all keyboard shortcuts", '?', false), runeAction("Quit TUI", "Q · sandboxes remain; local previews close", 'q', false))
+	return append(items, runeAction("Agent policies", "G · host-managed defaults", 'g', false), runeAction("Auth proxy", "Y · live status and worker sessions", 'y', false), runeAction("Proxy settings", "P · general egress policy", 'p', false), runeAction("Credential broker settings", "B · configured credential routes", 'b', false), runeAction("Help", "? · all keyboard shortcuts", '?', false), runeAction("Quit TUI", "Q · sandboxes remain; local previews close", 'q', false))
 }
 
 func dashboardActionMenu(worker *sandbox.Worker, tasks bool, currentID func() string, activate func(*tcell.EventKey), stale, cancel func()) *tview.List {

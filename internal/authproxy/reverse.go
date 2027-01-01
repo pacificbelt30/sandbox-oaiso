@@ -15,6 +15,7 @@ import (
 func (p *Proxy) reverseProxy(w http.ResponseWriter, r *http.Request, stripPrefix, targetBase string, inject func(http.Header)) {
 	authenticated, done, ok := p.workerRequest(r, stripPrefix == "/anthropic")
 	if !ok {
+		p.monitor.reject(r)
 		http.Error(w, "worker token invalid or expired", http.StatusUnauthorized)
 		return
 	}
@@ -31,6 +32,7 @@ func (p *Proxy) reverseProxy(w http.ResponseWriter, r *http.Request, stripPrefix
 	if stripPrefix == "/anthropic" {
 		if err := p.refreshAnthropicOAuthIfNeeded(r.Context()); err != nil {
 			// Do not expose upstream response bodies, tokens or store errors.
+			observeResponse(r, http.StatusBadGateway, "oauth_refresh")
 			http.Error(w, "Anthropic credential refresh failed", http.StatusBadGateway)
 			return
 		}
@@ -53,11 +55,13 @@ func (p *Proxy) reverseProxy(w http.ResponseWriter, r *http.Request, stripPrefix
 	// and makes the proxy depend on the request payload size and schema.
 	req, err := http.NewRequestWithContext(r.Context(), r.Method, target, r.Body)
 	if err != nil {
+		observeResponse(r, http.StatusInternalServerError, "request_error")
 		http.Error(w, "creating upstream request", http.StatusInternalServerError)
 		return
 	}
 	req.ContentLength = r.ContentLength
 	if !enableStreamingResponse(w) {
+		observeResponse(r, http.StatusInternalServerError, "stream_error")
 		return
 	}
 
@@ -82,6 +86,7 @@ func (p *Proxy) reverseProxy(w http.ResponseWriter, r *http.Request, stripPrefix
 	}
 	// Inject real host credentials, overriding any placeholder the container sent.
 	if r.Context().Err() != nil {
+		observeResponse(r, http.StatusUnauthorized, "request_canceled")
 		http.Error(w, "worker request canceled or expired", http.StatusUnauthorized)
 		return
 	}
@@ -98,6 +103,7 @@ func (p *Proxy) reverseProxy(w http.ResponseWriter, r *http.Request, stripPrefix
 	}
 	resp, err := client.Do(req)
 	if err != nil {
+		observeResponse(r, http.StatusBadGateway, transferReason(err, "upstream_connection"))
 		http.Error(w, "upstream error: "+err.Error(), http.StatusBadGateway)
 		return
 	}
@@ -108,10 +114,12 @@ func (p *Proxy) reverseProxy(w http.ResponseWriter, r *http.Request, stripPrefix
 			w.Header().Add(k, v)
 		}
 	}
+	observeResponse(r, resp.StatusCode, "")
 	w.WriteHeader(resp.StatusCode)
 	if err := copyAndFlush(w, resp.Body); err != nil {
 		// Headers are already sent. A normal return would emit a successful
 		// chunk terminator and disguise a truncated upstream as clean EOF.
+		observeResponse(r, resp.StatusCode, transferReason(err, "stream_error"))
 		panic(http.ErrAbortHandler)
 	}
 

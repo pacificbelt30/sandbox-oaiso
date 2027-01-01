@@ -57,8 +57,18 @@ func (*browserFiles) CreateFile(context.Context, string, string, io.Reader) erro
 
 func runBrowser(t *testing.T, guest *browserFiles) (*sandboxDesktop, func(func()), func()) {
 	t.Helper()
+	d, update, wait := runDesktop(t)
+	update(func() {
+		d.backend.Files = sandboxux.Files{Guest: guest}
+		d.files(sandbox.Worker{ID: "worker", Name: "sandbox", Status: "running"})
+	})
+	wait()
+	return d, update, wait
+}
+
+func runDesktop(t *testing.T) (*sandboxDesktop, func(func()), func()) {
+	t.Helper()
 	d, app, _ := testDesktop(t)
-	d.backend.Files = sandboxux.Files{Guest: guest}
 	screen := tcell.NewSimulationScreen("")
 	app.SetScreen(screen)
 	screen.SetSize(100, 30)
@@ -75,13 +85,13 @@ func runBrowser(t *testing.T, guest *browserFiles) (*sandboxDesktop, func(func()
 				t.Error(err)
 			}
 		case <-time.After(5 * time.Second):
-			t.Error("browser event loop did not stop")
+			t.Error("desktop event loop did not stop")
 		}
 	})
 	select {
 	case <-ready:
 	case <-time.After(5 * time.Second):
-		t.Fatal("browser event loop did not start")
+		t.Fatal("desktop event loop did not start")
 	}
 	update := func(fn func()) { app.QueueUpdateDraw(fn) }
 	wait := func() {
@@ -94,13 +104,11 @@ func runBrowser(t *testing.T, guest *browserFiles) (*sandboxDesktop, func(func()
 				return
 			}
 			if time.Now().After(deadline) {
-				t.Fatal("browser operation did not finish")
+				t.Fatal("desktop operation did not finish")
 			}
 			time.Sleep(time.Millisecond)
 		}
 	}
-	update(func() { d.files(sandbox.Worker{ID: "worker", Name: "sandbox", Status: "running"}) })
-	wait()
 	return d, update, wait
 }
 

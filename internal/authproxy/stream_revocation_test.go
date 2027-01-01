@@ -12,7 +12,7 @@ import (
 
 func TestWorkerSSELeaseEndsOnRevocationAndExpiry(t *testing.T) {
 	for _, route := range []string{"/v1/responses", "/chatgpt/codex/responses", "/anthropic/v1/messages"} {
-		for _, reason := range []string{"revoke", "expire", "replace", "restore", "stop"} {
+		for _, reason := range []string{"revoke", "expire", "replace", "restore", "stop", Pause, Disconnect} {
 			t.Run(route+"/"+reason, func(t *testing.T) {
 				ended := make(chan struct{})
 				upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -51,6 +51,12 @@ func TestWorkerSSELeaseEndsOnRevocationAndExpiry(t *testing.T) {
 					t.Fatalf("stream not established: status=%d line=%q err=%v", response.StatusCode, line, err)
 				}
 				switch reason {
+				case Pause, Disconnect:
+					d, err := p.InspectSession(t.Context(), "worker")
+					if err != nil || d.InFlight != 1 || d.Requests != 1 {
+						t.Fatal("stream activity missing from proxy status", err)
+					}
+					changeSession(t, p, "worker", reason)
 				case "revoke":
 					p.RevokeToken("worker")
 				case "replace":

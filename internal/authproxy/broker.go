@@ -101,6 +101,7 @@ func (p *Proxy) handleBroker(w http.ResponseWriter, r *http.Request) {
 	}
 	authenticated, done, valid := p.workerRequest(r, false)
 	if !valid {
+		p.monitor.reject(r)
 		http.Error(w, "worker token invalid or expired", http.StatusUnauthorized)
 		return
 	}
@@ -110,12 +111,14 @@ func (p *Proxy) handleBroker(w http.ResponseWriter, r *http.Request) {
 	// cannot use one to bypass authorization on the fixed AI routes.
 	if policy, _ := r.Context().Value(modelPolicyKey{}).(*identity.ModelPolicy); policy != nil {
 		w.Header().Set("X-Cxd-Policy-Reason", "model_policy_route_denied")
+		observeResponse(r, http.StatusForbidden, "model_policy_route_denied")
 		http.Error(w, "model_policy_route_denied", http.StatusForbidden)
 		return
 	}
 	requested := "/" + relative
 	// Disallow alternate encodings and path normalization surprises before injecting.
 	if r.URL.RawPath != "" || !validBrokerPath(requested) {
+		observeResponse(r, http.StatusForbidden, "broker_scope")
 		http.Error(w, "path not permitted", http.StatusForbidden)
 		return
 	}
@@ -137,6 +140,7 @@ func (p *Proxy) handleBroker(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if !permitted || !methodOK || isWebSocketRequest(r) {
+		observeResponse(r, http.StatusForbidden, "broker_scope")
 		http.Error(w, "route scope denied", http.StatusForbidden)
 		return
 	}
@@ -147,11 +151,13 @@ func (p *Proxy) handleBroker(w http.ResponseWriter, r *http.Request) {
 	defer finishUsage()
 	secret, err := route.Secret(r.Context())
 	if err != nil || secret == "" || strings.ContainsAny(secret, "\r\n") {
+		observeResponse(r, http.StatusServiceUnavailable, "broker_credentials")
 		http.Error(w, "credential unavailable", http.StatusServiceUnavailable)
 		return
 	}
 	origin, err := url.Parse(route.Upstream)
 	if err != nil {
+		observeResponse(r, http.StatusServiceUnavailable, "broker_credentials")
 		http.Error(w, "credential route unavailable", http.StatusServiceUnavailable)
 		return
 	}
@@ -160,11 +166,13 @@ func (p *Proxy) handleBroker(w http.ResponseWriter, r *http.Request) {
 	target := url.URL{Scheme: origin.Scheme, Host: origin.Host, Path: requested, RawQuery: r.URL.RawQuery}
 	req, err := http.NewRequestWithContext(r.Context(), r.Method, target.String(), r.Body)
 	if err != nil {
+		observeResponse(r, http.StatusBadRequest, "request_error")
 		http.Error(w, "invalid upstream request", http.StatusBadRequest)
 		return
 	}
 	req.ContentLength = r.ContentLength
 	if !enableStreamingResponse(w) {
+		observeResponse(r, http.StatusInternalServerError, "stream_error")
 		return
 	}
 	for _, key := range []string{"Accept", "Content-Type", "User-Agent", "Idempotency-Key"} {
@@ -177,6 +185,7 @@ func (p *Proxy) handleBroker(w http.ResponseWriter, r *http.Request) {
 	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	resp, err := client.Do(req)
 	if err != nil {
+		observeResponse(r, http.StatusBadGateway, "upstream_connection")
 		http.Error(w, "credential route upstream unavailable", http.StatusBadGateway)
 		return
 	}
@@ -186,8 +195,10 @@ func (p *Proxy) handleBroker(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set(key, v)
 		}
 	}
+	observeResponse(r, resp.StatusCode, "")
 	w.WriteHeader(resp.StatusCode)
 	if err := copyAndFlush(w, resp.Body); err != nil {
+		observeResponse(r, resp.StatusCode, "stream_error")
 		panic(http.ErrAbortHandler)
 	}
 }

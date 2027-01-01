@@ -12,12 +12,16 @@ import (
 // checkCaseGeneration prevents a retained proxy from issuing or restoring a
 // token after the host product replaced or disconnected its credential case.
 func (p *Proxy) checkCaseGeneration() error {
+	return p.checkCaseGenerationContext(context.Background())
+}
+
+func (p *Proxy) checkCaseGenerationContext(parent context.Context) error {
 	if p.cfg.CredentialStore == nil {
 		return nil
 	}
 	p.refreshMu.Lock()
 	defer p.refreshMu.Unlock()
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(parent, 10*time.Second)
 	defer cancel()
 	current, err := p.cfg.CredentialStore.Load(ctx, p.credentialScope())
 	if err != nil {
@@ -47,6 +51,6 @@ func (p *Proxy) revokeCaseTokens() {
 	defer p.mu.Unlock()
 	p.caseRevoked = true
 	for name := range p.tokens {
-		p.removeTokenLocked(name)
+		p.removeTokenLocked(name, Revoke)
 	}
 }

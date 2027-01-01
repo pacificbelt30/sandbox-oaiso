@@ -15,24 +15,37 @@ import (
 
 // tokenRecord holds a single issued token and its metadata.
 type tokenRecord struct {
-	Token            string
-	ContainerName    string
-	ExpiresAt        time.Time
-	IssuedAt         time.Time
-	Identity         identity.Identity
-	ModelPolicy      *identity.ModelPolicy
-	UsagePolicy      *identity.UsagePolicy
-	transportKeyHash string
-	usageKey         string
-	context          context.Context
-	cancel           context.CancelFunc
+	Token              string
+	ContainerName      string
+	ExpiresAt          time.Time
+	IssuedAt           time.Time
+	Identity           identity.Identity
+	ModelPolicy        *identity.ModelPolicy
+	UsagePolicy        *identity.UsagePolicy
+	transportKeyHash   string
+	transportExpiresAt time.Time
+	usageKey           string
+	context            context.Context
+	cancel             context.CancelFunc
+	// A console revision is independent of the bearer and changes even when a
+	// retained worker restores the same placeholder. Protected by Proxy.mu.
+	revision string
+	paused   bool
+	resuming bool
+	traffic  Traffic // protected by Proxy.monitor.mu
 }
 
 func newTokenRecord(name, token string, ttl int) *tokenRecord {
 	now := time.Now()
 	expires := now.Add(time.Duration(ttl) * time.Second)
 	ctx, cancel := context.WithDeadline(context.Background(), expires)
-	return &tokenRecord{Token: token, ContainerName: name, ExpiresAt: expires, IssuedAt: now, context: ctx, cancel: cancel}
+	return &tokenRecord{Token: token, ContainerName: name, ExpiresAt: expires, IssuedAt: now, context: ctx, cancel: cancel, revision: rand.Text()}
+}
+
+// live is checked under Proxy.mu. Pausing cancels the current context while
+// retaining both indexes, so the placeholder cannot be rebound to another name.
+func (rec *tokenRecord) live(now time.Time) bool {
+	return rec != nil && !rec.paused && now.Before(rec.ExpiresAt) && rec.context != nil && rec.context.Err() == nil
 }
 
 // IssueToken creates and stores a short-lived token for a container.
@@ -98,7 +111,7 @@ func (p *Proxy) IssueTokenWithUsage(containerName string, ttlSec int, id identit
 		rec.cancel()
 		return "", fmt.Errorf("credential case or run was revoked")
 	}
-	p.replaceTokenLocked(rec)
+	p.replaceTokenLocked(rec, "issue")
 	if rec.UsagePolicy != nil {
 		if p.usageBindings == nil {
 			p.usageBindings = make(map[string]string)
@@ -129,7 +142,7 @@ func (p *Proxy) RevokeToken(containerName string) {
 	finish := p.auditRestrictive("revoke", containerName)
 	defer finish(nil)
 	p.mu.Lock()
-	p.removeTokenLocked(containerName)
+	p.removeTokenLocked(containerName, Revoke)
 	p.mu.Unlock()
 	if p.cfg.Verbose {
 		fmt.Printf("Token revoked for %s\n", containerName)
@@ -144,16 +157,18 @@ func (p *Proxy) handleToken(w http.ResponseWriter, r *http.Request) {
 	}
 
 	token := r.Header.Get("X-Codex-Token")
-	if token == "" || !p.transportBound(r, token) {
+	if token == "" {
+		p.monitor.authFailure("bootstrap", http.StatusUnauthorized, "worker_auth")
 		http.Error(w, "missing X-Codex-Token header", http.StatusUnauthorized)
 		return
 	}
 
 	p.mu.RLock()
-	found := p.tokensByValue[token]
+	found := p.liveWorkerLocked(r, token, time.Now())
 	p.mu.RUnlock()
 
-	if found == nil || time.Now().After(found.ExpiresAt) {
+	if found == nil {
+		p.monitor.authFailure("bootstrap", http.StatusUnauthorized, "worker_auth")
 		http.Error(w, "token invalid or expired", http.StatusUnauthorized)
 		return
 	}
@@ -194,7 +209,12 @@ func (p *Proxy) handleToken(w http.ResponseWriter, r *http.Request) {
 
 func (p *Proxy) handleHealth(w http.ResponseWriter, r *http.Request) {
 	p.mu.RLock()
-	count := len(p.tokens)
+	now, count := time.Now(), 0
+	for _, rec := range p.tokens {
+		if rec.live(now) && rec.state(now, p.WorkerTransportEnabled()) == SessionActive {
+			count++
+		}
+	}
 	p.mu.RUnlock()
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(map[string]interface{}{
@@ -259,7 +279,7 @@ func (p *Proxy) RevokeRun(ctx context.Context, in identity.Identity) (resultErr 
 	p.revokedRuns[in] = true
 	for name, rec := range p.tokens {
 		if rec.Identity == in {
-			p.removeTokenLocked(name)
+			p.removeTokenLocked(name, Revoke)
 		}
 	}
 	return nil
@@ -267,14 +287,16 @@ func (p *Proxy) RevokeRun(ctx context.Context, in identity.Identity) (resultErr 
 
 // Both indexes and lease cancellation change under the same lock. In
 // particular, replacing or restoring a worker must remove its previous value.
-func (p *Proxy) replaceTokenLocked(rec *tokenRecord) {
-	p.removeTokenLocked(rec.ContainerName)
+func (p *Proxy) replaceTokenLocked(rec *tokenRecord, action string) {
+	p.removeTokenLocked(rec.ContainerName, "replace")
+	p.monitor.event(action, rec.ContainerName)
 	p.tokens[rec.ContainerName] = rec
 	p.tokensByValue[rec.Token] = rec
 }
 
-func (p *Proxy) removeTokenLocked(name string) {
+func (p *Proxy) removeTokenLocked(name, action string) {
 	if rec := p.tokens[name]; rec != nil {
+		p.monitor.event(action, name)
 		if rec.cancel != nil {
 			rec.cancel()
 		}
@@ -288,7 +310,7 @@ func (p *Proxy) expireTokens(now time.Time) {
 	defer p.mu.Unlock()
 	for name, rec := range p.tokens {
 		if now.After(rec.ExpiresAt) {
-			p.removeTokenLocked(name)
+			p.removeTokenLocked(name, "expire")
 			if p.cfg.Verbose {
 				fmt.Printf("Token expired for %s\n", name)
 			}

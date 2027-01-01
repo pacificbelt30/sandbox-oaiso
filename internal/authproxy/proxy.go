@@ -31,6 +31,8 @@ type Proxy struct {
 	dataResources         *netquota.Listener
 	lifecycleMu           sync.Mutex
 	stopped               bool
+	startedAt             time.Time
+	monitor               monitor
 	done                  chan struct{}
 	transportCA           *workertransport.Authority
 	usageLedger           *usage.Ledger
@@ -366,6 +368,9 @@ func (p *Proxy) Start() error {
 	}
 	p.listener = ln
 	p.addr = ln.Addr().String()
+	p.mu.Lock()
+	p.startedAt = time.Now().UTC()
+	p.mu.Unlock()
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("/health", p.handleHealth)
@@ -421,6 +426,12 @@ func (p *Proxy) Start() error {
 	adminMux.HandleFunc("/admin/mode", p.handleAdminMode)
 	adminMux.HandleFunc("/admin/usage", p.handleAdminUsage)
 	adminMux.HandleFunc("/admin/usage/prepare", p.handleAdminPrepareUsage)
+	// Never expose the console on the legacy shared listener or without
+	// admin authentication, even when the role is auth.
+	if p.cfg.AdminSecret != "" {
+		adminMux.HandleFunc("/admin/status", p.handleAdminStatus)
+		adminMux.HandleFunc("/admin/session", p.handleAdminSession)
+	}
 
 	if p.cfg.AdminListenAddr != "" {
 		// Serve /admin/* on a dedicated listener so workers cannot reach token
