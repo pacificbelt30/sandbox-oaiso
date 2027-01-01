@@ -427,6 +427,9 @@ fi
 # ── Launch the selected agent ─────────────────────────────────────────────────
 case "${DOCK_AGENT}" in
     codex)
+        if [[ -n "${OAISO_APPROVAL_TASK:-}" && "${CODEX_DOCK_VERIFIED_KATA:-}" == 1 ]]; then
+            exec /run/codex-dock-guard background-agent
+        fi
         build_codex_args
         if [[ "${DOCK_DIRECT_AGENT:-0}" == 1 ]]; then
             CODEX_EXTRA_ARGS=()
@@ -450,6 +453,9 @@ for arg in json.loads(os.environ["DOCK_AGENT_ARGS_JSON"]):
         ;;
     claude)
         build_claude_args
+        if [[ -n "${OAISO_APPROVAL_TASK:-}" && "${CODEX_DOCK_VERIFIED_KATA:-}" == 1 ]]; then
+            exec /run/codex-dock-guard background-agent "${CLAUDE_ARGS[@]}"
+        fi
         if [[ "${DOCK_DIRECT_AGENT:-0}" == 1 ]]; then
             CLAUDE_EXTRA_ARGS=()
             if [[ -n "${DOCK_AGENT_ARGS_JSON:-}" ]]; then

@@ -16,8 +16,15 @@ import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
-CLI_TESTS = {"TestCodexCLIWorkerCredentialPrivacy", "TestClaudeCLIIntegration"}
-KATA_TESTS = {"TestKataNetworkRevocation",
+CLI_TESTS = {"TestCodexCLIWorkerCredentialPrivacy", "TestClaudeCLIIntegration", "TestApprovalCLIs"}
+APPROVAL_CASES = {f"TestApprovalCLIs/{agent}/{decision}"
+                  for agent in ("codex", "codex-patch", "claude") for decision in ("approve", "deny")}
+KATA_TESTS = {"TestKataBackgroundApprovals",
+              "TestKataBackgroundApprovals/codex/deny",
+              "TestKataBackgroundApprovals/codex/approve",
+              "TestKataBackgroundApprovals/claude/deny",
+              "TestKataBackgroundApprovals/claude/approve",
+              "TestKataNetworkRevocation",
               "TestKataNetworkRevocation/diagnostic-capture-export",
               "TestKataNetworkRevocation/broker-configuration-scope-and-private-file",
               "TestKataNetworkRevocation/broker-configuration-scope-and-private-file/candidate-agent-clis",
@@ -59,7 +66,7 @@ def cli_results(path):
             raise ValueError("CLI fixture failed or skipped")
         if event.get("Action") == "pass" and event.get("Test"):
             passed.add(event["Test"])
-    if not CLI_TESTS <= passed:
+    if not (CLI_TESTS | APPROVAL_CASES) <= passed:
         raise ValueError("required CLI fixtures did not run")
 
 
@@ -188,7 +195,7 @@ def main():
             report["stages"]["kata"] = "running"
             env["CODEX_DOCK_DISPOSABLE_SETUP"] = "1"
             argv = [sys.executable, ROOT / "scripts/verify-setup.py", "--acceptance", acceptance,
-                    "--acceptance-run", "^TestKataNetworkRevocation$", "--offline"]
+                    "--acceptance-run", "^TestKata(NetworkRevocation|BackgroundApprovals)$", "--offline"]
             for flag, value in (("bundle", args.bundle), ("next-bundle", args.next_bundle),
                                 ("images", args.images), ("cache", args.cache), ("image", args.node_image),
                                 ("proxy-image", args.proxy_image), ("network-proxy-image", args.network_proxy_image),

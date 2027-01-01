@@ -15,6 +15,8 @@ Queue instructions, execute them in a dedicated worktree with Kata, then select 
 - Git metadata uses the existing linked-worktree sharing model. This is not an independent repository or Git metadata isolation.
 - Launches use normal `run` authentication, image, approval and network defaults. Batch tasks never relax approvals automatically. Select an appropriate [host agent policy](agent-policies.md) for unattended work.
 
+**Unreleased (main)** — A task waiting for a manual decision shows `awaiting_approval` after `task sync` or a board refresh. Open [background approvals](approvals.md) to answer and sync again. `task accept` adopts reviewed results after execution.
+
 ## TUI workflow
 
 ```bash
@@ -32,6 +34,7 @@ Press `T` in the `oaiso ui` worker dashboard to open the same board.
 | `T` | Execute the configured test command in a separate Kata worker sharing the attempt's worktree |
 | `V` | Freeze and review the stopped task's changes |
 | `G` | Reconcile saved state with the node |
+| `!` | [Background approvals](approvals.md) for the selected task · Unreleased (main) |
 | `Tab` | Switch between task list and details |
 | `Q` / `Esc` | Return from the board; Esc cancels an input form without saving |
 
@@ -92,7 +95,7 @@ git show oaiso/result-example
 
 - `plan` selects all reviewable changes by default. A private `--selection-file` can contain `{"file.go":["hunk ID"]}`; `[]` selects the whole file.
 - Use `create --prompt-file FILE` for long/private instructions: owner-private UTF-8, at most 32 KiB.
-- `run --headless --agent codex/claude --task-file FILE` runs Codex `exec --json` or Claude `--print`. Existing interactive launches retain their behavior.
+- In the foreground, `run --headless --agent codex/claude --task-file FILE` runs Codex `exec --json` or Claude `--print`. With `--detach` and [manual approvals](approvals.md), the agent’s reply goes to the worker log.
 - `task list` and `show ID` read saved records; use `sync ID` for current runtime state.
 - Remove unwanted workers using `oaiso rm --force WORKER_NAME`. The recorded `attempts[].workspace` remains for recovery. To remove a worktree, remove that attempt's workers first, then run `git worktree remove --force PATH`.
 

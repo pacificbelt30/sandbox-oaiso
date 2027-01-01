@@ -49,6 +49,9 @@ export interface APIFileParams {
   path: string;
   worker_id: string;
 }
+export interface APIGetApprovalParams {
+  id: string;
+}
 export interface APIJobParams {
   job_id: string;
   offset?: number;
@@ -56,6 +59,9 @@ export interface APIJobParams {
 }
 export interface APILaunchParams {
   request: LaunchRequest;
+}
+export interface APIListApprovalsParams {
+  worker?: string;
 }
 export interface APIOpenParams {
   options: Options;
@@ -79,6 +85,37 @@ export interface APISuccess {
   ok: boolean;
 }
 export interface APIWorkerParams {
+  worker_id: string;
+}
+export interface ApprovalDecision {
+  decision: string;
+  id: string;
+  worker_id: string;
+}
+export interface ApprovalReceipt {
+  decided_at: string;
+  decision: string;
+  id: string;
+  worker_id: string;
+}
+export interface ApprovalRequest {
+  agent: string;
+  created_at: string;
+  details: Record<string, unknown>;
+  expires_at: string;
+  id: string;
+  kind: string;
+  tool: string;
+  worker: string;
+  worker_id: string;
+}
+export interface ApprovalSummary {
+  agent: string;
+  created_at: string;
+  expires_at: string;
+  id: string;
+  kind: string;
+  worker: string;
   worker_id: string;
 }
 export interface Capabilities {
@@ -165,6 +202,7 @@ export interface LaunchRequest {
   AgentArgs?: (string)[] | null;
   AgentStateSize?: string;
   ApprovalMode?: string;
+  BackgroundTask?: string;
   Branch?: string;
   CloneDir?: string;
   Compatibility?: Compatibility;
@@ -234,6 +272,7 @@ export interface Profile {
 export interface ProxyCapabilities {
   Anthropic: boolean;
   AnthropicOAuth: boolean;
+  BackgroundApprovals: boolean;
   CaseProxy: boolean;
   CredentialBroker: boolean;
   ModelAuthorization: boolean;
@@ -296,6 +335,9 @@ export interface MethodParams {
   cancel: APICancelParams;
   capabilities: Record<string, never>;
   proxy_capabilities: Record<string, never>;
+  list_approvals: APIListApprovalsParams;
+  get_approval: APIGetApprovalParams;
+  decide_approval: ApprovalDecision;
   profiles: Record<string, never>;
   resource_policies: Record<string, never>;
   resource_usage: APIWorkerParams;
@@ -330,6 +372,9 @@ export interface MethodResults {
   cancel: APICancelResult;
   capabilities: APICapabilities;
   proxy_capabilities: ProxyCapabilities;
+  list_approvals: (ApprovalSummary)[] | null;
+  get_approval: ApprovalRequest;
+  decide_approval: ApprovalReceipt;
   profiles: (Profile)[] | null;
   resource_policies: (ResourceProfile)[] | null;
   resource_usage: ResourceUsage;

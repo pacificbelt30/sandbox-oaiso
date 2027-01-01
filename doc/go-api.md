@@ -138,6 +138,31 @@ func main() {
 - 利用者・ケース・実行の認可と業務状態は製品側で管理します。
 - ケース別の資格情報と実行identityを扱う場合は[ケース別認証](credential-store.md)を参照してください。
 
+## 実行中のエージェントに回答する
+
+**未リリース（main）**
+
+[バックグラウンド承認](guides/approvals.md)にはCLI・TUIと共通の`github.com/pacificbelt30/codex-dock/pkg/cxd/approval`パッケージを使います。`*cxd.Client`は`approval.Service`を実装します。承認画面だけを別プロセスで動かす場合は`cxd.OpenApprovals(ctx, opts, profile)`で管理APIへ接続できます。ノードのソケットは不要です。`opts.ProxyAdminURL`と`opts.ProxyAdminSecret`に信頼する接続先と管理シークレットを渡します。空でない`profile`はプロキシの選択中プロファイルと照合します。
+
+1. `client.ProxyCapabilities(ctx)`の`BackgroundApprovals`を確認します。起動時にノード、guardとイメージの対応も検査されます。
+2. `LaunchRequest`で`Agent`を`"codex"`か`"claude"`、`BackgroundTask`を依頼本文、`ApprovalMode`を`"suggest"`または`"auto-edit"`にします。`AgentArgs`は指定しません。`Create`を使った場合は`Start`の後に要求が届きます。
+3. `svc.ListApprovals(ctx, worker.ID)`で未回答の一覧を取得します。空文字列はプロキシ全体です。`svc.GetApproval(ctx, id)`で確認対象を取り出し、`WorkerID`と呼び出し元の権限を照合します。`Details`のJSONは信頼できないツール入力として表示します。
+4. 人が内容と範囲を確認して選択した後、その時点の`Request`を次の関数に渡します。`context`と`approval`をimportした呼び出し側で使う例です。
+
+```go
+func answer(ctx context.Context, svc approval.Service, reviewed approval.Request, allow bool) (approval.Receipt, error) {
+    choice := approval.Deny
+    if allow {
+        choice = approval.Approve
+    }
+    return svc.DecideApproval(ctx, approval.Decision{
+        ID: reviewed.ID, WorkerID: reviewed.WorkerID, Choice: choice,
+    })
+}
+```
+
+`Receipt`はプロキシの受理記録です。`Wait`や出力と作業結果で完了を確認します。`errors.Is(err, approval.ErrStale)`なら再取得し、古い判断を引き継ぎません。`approval.ErrOutcomeUnknown`なら自動再送せず、要求とワーカーの状態を再確認します。利用者ごとのアクセス制御と業務上の承認は組み込み側で行います。
+
 ## 再送と復旧
 
 - `RequestID` はノード全体で一意にし、利用者またはケース・プロジェクト・実行 ID・試行番号・接続バージョンなど、製品が区別したい情報を含めてください。
@@ -308,7 +333,7 @@ go build -o /var/tmp/oaiso-embedding ./examples/embedding
 - この例は終了時に自分の要求を削除します。
 - 終了後の再試行には新しいRequestIDを使ってください。
 - 応答不明・回収失敗の場合は表示された要求IDで `Request` / `RemoveRequest` を再試行できます。
-- 利用者の認可、業務状態、DB Adapter、レビュー・承認・Git運用は呼び出し側に残します。
+- 利用者の認可、業務状態、DB Adapter、成果物のレビュー・業務上の承認・Git運用は呼び出し側に残します。
 - Credential Store Adapterは上の適合テストを再利用してください。
 
 - `make kata-api-e2e VERSION=<nodeと同じ版>` は例をビルドし、架空の上流と実Kata上で同じ実行ファイルを検証します。

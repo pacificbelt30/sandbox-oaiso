@@ -15,6 +15,8 @@
 - worktreeのGitメタデータは既存の[worktree共有](../workspace.md)と同じです。別リポジトリのコピーやGitメタデータの隔離にはなりません。
 - 認証・承認・イメージ・ネットワークの既定値は通常の`run`を利用します。タスク機能が承認を自動で緩めることはありません。非対話実行に必要な許可は[ホストのAgent Policy](agent-policies.md)で選びます。
 
+**未リリース（main）** — `task sync`やボードの更新時に手動の確認待ちがあると、状態は`awaiting_approval`になります。[実行中の承認と拒否](approvals.md)から回答し、再度同期します。`task accept`は実行後にレビューした変更を採用する操作です。
+
 ## TUIで操作する
 
 ```bash
@@ -32,6 +34,7 @@ oaiso task board
 | `T` | 設定したテストコマンドを、同じworktreeを共有する別のKata VMで実行 |
 | `V` | 停止済みの結果を固定して差分レビューを開く |
 | `G` | 実際のVM状態と同期 |
+| `!` | [実行中の承認と拒否](approvals.md) · 選択したタスクが対象 · 未リリース（main） |
 | `Tab` | 一覧と詳細のフォーカスを切り替え |
 | `Q` / `Esc` | 一覧から戻る。入力画面の`Esc`は保存せず戻る |
 
@@ -92,7 +95,7 @@ git show oaiso/result-example
 
 - `plan`は既定で全レビュー対象を選択します。`--selection-file`へ所有者限定JSONを渡すと、`{"file.go":["hunk ID"]}`で一部を選択できます。`[]`はファイル全体です。
 - 長い／非公開の依頼には`create --prompt-file FILE`を使用します。UTF-8、最大32KiB、所有者限定ファイルが必要です。
-- `run --headless --agent codex/claude --task-file FILE`も利用できます。Codexは`exec --json`、Claudeは`--print`を使います。通常の対話起動は変わりません。
+- `run --headless --agent codex/claude --task-file FILE`を前景で実行すると、Codexは`exec --json`、Claudeは`--print`を使います。`--detach`で[手動承認の対象](approvals.md)になる場合は、エージェントの回答をワーカーのログに出力します。
 - `task list`・`show ID`は保存した台帳を表示します。最新状態は`sync ID`で取得します。
 - 不要なVMは`oaiso rm --force WORKER_NAME`で削除します。台帳の`attempts[].workspace`は手動確認用に保持されます。worktreeを削除する場合は、その試行のVMを削除してから`git worktree remove --force PATH`を実行します。
 

@@ -141,6 +141,7 @@ type RunOptions struct {
 	AgentArgs          []string // argv forwarded verbatim to the selected agent
 	ExecCmd            string   // run this command instead of an interactive shell; ignored when Agent is set (the agent always takes priority)
 	Task               string
+	BackgroundTask     string // a single detached turn with operator approval, omitted from worker labels
 	ApprovalMode       ApprovalMode
 	AgentPolicy        agentpolicy.Effective
 	Model              string
@@ -166,16 +167,17 @@ type RunOptions struct {
 
 // Worker represents a running or stopped codex-dock container.
 type Worker struct {
-	RootFS      *storageinfo.Usage `json:",omitempty"`
-	ID          string
-	Name        string
-	Status      string
-	Image       string
-	Branch      string
-	Task        string
-	AgentPolicy string
-	StartedAt   *time.Time
-	FinishedAt  *time.Time
+	BackgroundAgent string             `json:"-"`
+	RootFS          *storageinfo.Usage `json:",omitempty"`
+	ID              string
+	Name            string
+	Status          string
+	Image           string
+	Branch          string
+	Task            string
+	AgentPolicy     string
+	StartedAt       *time.Time
+	FinishedAt      *time.Time
 }
 
 // LogOptions specifies options for fetching container logs.

@@ -17,6 +17,7 @@
 | [`oaiso run`](commands/run.md) | Start a sandbox container | Options, approval modes, parallel execution, package management |
 | [`oaiso workspace`](guides/managed-workspaces.md) / [`oaiso recovery-point`](guides/managed-workspaces.md) | Bounded workspaces and stopped-VM recovery points (v0.0.8) | plan / create / list / inspect / clone / rm |
 | [`oaiso task`](guides/tasks.md) | Task records and reviewed adoption (v0.0.8) | create / run / stop / retry / test / review / plan / accept / board |
+| [`oaiso approval`](guides/approvals.md) | Approve or deny pending agent requests (unreleased) | list / show / approve / deny / ui |
 | [`oaiso completion`](commands/completion.md) | Generate Tab completion scripts | Bash, Zsh, Fish, PowerShell |
 | [`oaiso profile`](commands/run.md#resource-profiles) | Inspect profiles or generate definition JSON | `--node`, `--json`, `define --pids-limit` |
 | [`oaiso default`](configuration.md#project-settings) | Show or change the agent started by `oaiso run` | Global config or `--local` |

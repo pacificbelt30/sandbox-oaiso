@@ -98,6 +98,19 @@ Without profile selection, each provider uses the first available legacy source 
 - Expiry, provider/model restrictions and active-stream cancellation remain enforced.
 - See the [performance measurements](../testing.md#2026-10-21の性能計測) (Japanese).
 
+## Background approval routes
+
+**Unreleased (main)**. Use [`oaiso approval`](guides/approvals.md) or the [public API](go-api.md). The existing auth proxy separates the following internal routes.
+
+| Caller | Internal route | Purpose |
+|---|---|---|
+| Launching host | `POST /admin/approvals/bind` | Bind the verified worker to a live lease |
+| Bound worker | `POST /approval` | Submit one action and wait on the same connection. The proxy never forwards it upstream |
+| Authorized host | `GET /admin/approvals` | List, filter by `worker` or fetch details by `id` |
+| Authorized host | `POST /admin/approvals` | Validate `id`, `worker_id` and `decision` and accept one answer. Stale requests return HTTP 409 |
+
+A separate admin listener protected by an admin secret is required. The worker uses its existing token and mTLS when enabled. The admin secret stays on the host. Requests are never restored across stops or proxy replacements.
+
 ## Upstream authentication
 
 | Mode | Upstream | Injected credentials |

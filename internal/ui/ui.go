@@ -101,8 +101,21 @@ func RunWithSandboxOptions(cfg sandbox.ManagerConfig, configPath, policyPath, po
 	var workers []sandbox.Worker
 
 	var desktop *sandboxDesktop
-	refreshData, _ := startDashboardRefresh(dashboardCtx, pollInterval, func(ctx context.Context) ([]sandbox.Worker, error) { return loadDashboard(ctx, mgr) }, func(ws []sandbox.Worker) {
+	type snapshot struct {
+		workers []sandbox.Worker
+		pending map[string]int
+	}
+	refreshData, _ := startDashboardRefresh(dashboardCtx, pollInterval, func(ctx context.Context) (snapshot, error) {
+		ws, err := loadDashboard(ctx, mgr)
+		state := snapshot{workers: ws}
+		if err == nil && tasks != nil {
+			state.pending = pendingByWorker(ctx, ws, tasks.Approvals)
+		}
+		return state, err
+	}, func(state snapshot) {
 		app.QueueUpdateDraw(func() {
+			ws := state.workers
+			views.layout.pending = state.pending
 			events := tracker.Observe(ws, time.Now())
 			for _, event := range events {
 				_, _ = fmt.Fprintln(activityView, tview.Escape(instanceux.FormatEvent(event)))
@@ -387,6 +400,19 @@ func RunWithSandboxOptions(cfg sandbox.ManagerConfig, configPath, policyPath, po
 				}
 				openDesktop(func() { desktop.preview(worker) })
 			}
+			return nil
+		case '!':
+			if tasks == nil || tasks.Approvals == nil {
+				footer.SetText("Use oaiso approval ui to review live requests.")
+				return nil
+			}
+			page := newApprovalPage(app, tasks.Approvals, "", func() {
+				pages.RemovePage("approvals")
+				showMain()
+			})
+			pages.AddAndSwitchToPage("approvals", page.pages, true)
+			app.SetFocus(page.table)
+			page.start(dashboardCtx)
 			return nil
 		case 't', 'T':
 			if tasks != nil {

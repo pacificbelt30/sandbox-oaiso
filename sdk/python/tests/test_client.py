@@ -19,6 +19,21 @@ class ClientContract(unittest.TestCase):
         self.addCleanup(client.close)
         return client
 
+    def test_background_approvals(self):
+        c = self.client()
+        self.assertTrue(c.proxy_capabilities()["BackgroundApprovals"])
+        self.assertEqual(c.list_approvals("elsewhere"), [])
+        [item] = c.list_approvals("demo")
+        self.assertNotIn("details", item)
+        action = c.get_approval(item["id"])
+        self.assertEqual(action["details"]["command"], "echo hello")
+        receipt = c.decide_approval(action["id"], action["worker_id"], "deny")
+        self.assertEqual(receipt["decision"], "deny")
+        with self.assertRaises(APIError) as caught:
+            c.decide_approval(action["id"], action["worker_id"], "approve")
+        self.assertEqual(caught.exception.code, "conflict")
+        self.assertEqual(c.list_approvals(), [])
+
     def test_workspace_jobs_checkpoints_and_unknown_start(self):
         c = self.client()
         data = bytes([0, 255, 3])

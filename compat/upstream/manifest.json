@@ -45,15 +45,22 @@
       "binary": "codex",
       "commands": [
         {"name": "root", "argv": [], "required_flags": ["--config", "--model", "--dangerously-bypass-approvals-and-sandbox"]},
-        {"name": "exec", "argv": ["exec"], "required_flags": ["--config", "--json", "--skip-git-repo-check"]}
+        {"name": "exec", "argv": ["exec"], "required_flags": ["--config", "--json", "--skip-git-repo-check"]},
+        {"name": "app-server", "argv": ["app-server"], "required_flags": ["--listen"]}
       ]
     },
     {
       "id": "codex-app-server",
       "kind": "codex-schema",
       "binary": "codex",
-      "usage": "advisory",
-      "files": ["InitializeParams.json", "ThreadStartParams.json", "TurnStartParams.json", "TurnInterruptParams.json"]
+      "files": [
+        "InitializeParams.json", "ThreadStartParams.json", "TurnStartParams.json", "TurnInterruptParams.json",
+        "LoginAccountParams.json", "LoginAccountResponse.json",
+        "CommandExecutionRequestApprovalParams.json", "CommandExecutionRequestApprovalResponse.json",
+        "FileChangeRequestApprovalParams.json", "FileChangeRequestApprovalResponse.json",
+        "PermissionsRequestApprovalParams.json", "PermissionsRequestApprovalResponse.json",
+        "FileChangePatchUpdatedNotification.json", "ServerRequestResolvedNotification.json"
+      ]
     },
     {
       "id": "codex-oauth-storage",
@@ -82,7 +89,7 @@
       "kind": "cli",
       "binary": "claude",
       "commands": [
-        {"name": "root", "argv": [], "required_flags": ["--setting-sources", "--model", "--print", "--output-format", "--dangerously-skip-permissions"]},
+        {"name": "root", "argv": [], "required_flags": ["--setting-sources", "--model", "--print", "--input-format", "--output-format", "--verbose", "--permission-mode", "--permission-prompt-tool", "--dangerously-skip-permissions"]},
         {"name": "auth-status", "argv": ["auth", "status"], "required_flags": ["--text"]}
       ]
     },

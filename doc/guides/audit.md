@@ -16,6 +16,8 @@
 
 **未リリース（main）**。[認証セッションの操作](../commands/proxy.md#認証プロキシの状態とセッションを操作する)を `pause`、`resume`、`disconnect`、`revoke` に区別します。`resume` の成功記録は認証情報の確認と再開の承認を示します。その後に失効や再発行が先に確定する場合があるため、実際の状態は `proxy inspect` で確認してください。
 
+**未リリース（main）**。[実行中の操作](approvals.md)の判断を`agent_approve`と`agent_deny`に分け、対象IDのハッシュを記録します。コマンド、差分、ツール入力は記録しません。記録後も失効や切断で回答が届かない場合があります。実際の結果はワーカーで確認します。
+
 - `proxy serve --audit-dir /絶対パス`で保存先を指定できます。
 - Go APIのケースProxyは`CaseProxyOptions.UsageStateDir`を指定すると、その下の`audit/`へ保存します。独自Storeを使ったOAuth更新もProxy側で記録します。
 - 作業VMへ監査領域を共有しないでください。
@@ -39,7 +41,7 @@ oaiso audit --directory /絶対パス/audit > audit.json
 
 ## 認証プロキシを旧版に戻す場合
 
-**未リリース（main）**。`pause`、`resume`、`disconnect` を含む監査記録は、これらの操作名に未対応の旧版では検証も追記もできません。同じ記録を使うと、トークンの発行や復元も失敗します。
+**未リリース（main）**。`pause`、`resume`、`disconnect`、`agent_approve`、`agent_deny` を含む監査記録は、これらの操作名に未対応の旧版では検証も追記もできません。同じ記録を使うと、トークンの発行や復元も失敗します。
 
 1. 対象の認証プロキシを停止し、監査ディレクトリ全体を退避します。
 2. 対応版の CLI で、上記の検証コマンドに退避先を指定します。検証に成功したことを確認し、退避した記録を保管します。

@@ -92,6 +92,15 @@ func (p *Proxy) handleAdminSession(w http.ResponseWriter, r *http.Request) {
 // OpenConsole connects only to the configured admin origin. Do not forward
 // authority to redirects or include URLs, credentials or HTTP bodies in errors.
 func OpenConsole(ctx context.Context, adminURL, containerURL, secret, profile string) (ConsoleService, error) {
+	remote, err := OpenAdmin(ctx, adminURL, containerURL, secret, profile)
+	if err != nil {
+		return nil, err
+	}
+	return remote, nil
+}
+
+// OpenAdmin verifies the selected origin and profile before any operator API.
+func OpenAdmin(ctx context.Context, adminURL, containerURL, secret, profile string) (*RemoteProxy, error) {
 	u, err := url.Parse(adminURL)
 	if err != nil || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || (u.Scheme != "http" && u.Scheme != "https") {
 		return nil, fmt.Errorf("invalid proxy admin URL, check [proxy] admin_url")

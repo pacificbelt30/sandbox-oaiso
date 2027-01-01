@@ -84,10 +84,12 @@ class QualificationTests(unittest.TestCase):
     def test_cli_fixture_missing_skip_and_failure_cannot_pass(self):
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / "cli.jsonl"
-            events = [{"Action": "pass", "Test": name} for name in CHECK.CLI_TESTS]
+            events = [{"Action": "pass", "Test": name} for name in CHECK.CLI_TESTS | CHECK.APPROVAL_CASES]
             path.write_text("\n".join(json.dumps(v) for v in events))
             CHECK.cli_results(path)
-            for invalid in [events[:1], events + [{"Action": "skip", "Test": "required/subcase"}],
+            for invalid in [events[:1],
+                            [e for e in events if e["Test"] != "TestApprovalCLIs/codex/approve"],
+                            events + [{"Action": "skip", "Test": "required/subcase"}],
                             events + [{"Action": "fail", "Test": "required/subcase"}]]:
                 path.write_text("\n".join(json.dumps(v) for v in invalid))
                 with self.assertRaises(ValueError):
@@ -99,6 +101,8 @@ class QualificationTests(unittest.TestCase):
             CHECK.kata_results(text)
         text += "\nCANDIDATE_CODEX_SSE_PASS\nCANDIDATE_CLAUDE_TOOL_SSE_PASS\n"
         CHECK.kata_results(text)
+        with self.assertRaises(ValueError):
+            CHECK.kata_results(text.replace("TestKataBackgroundApprovals/claude/deny", "another-test"))
         with self.assertRaises(ValueError):
             CHECK.kata_results(text + "--- SKIP: some-case (0.00s)\n")
 

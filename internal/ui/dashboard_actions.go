@@ -40,7 +40,7 @@ func dashboardActions(worker *sandbox.Worker, tasks bool) []dashboardAction {
 	items = append(items, runeAction("Managed workspaces", "M · reservations, reuse and deletion", 'm', false), runeAction("Recovery points", "Z · inspect and restore as new VM", 'z', false))
 	items = append(items, runeAction("Filter instances", "/ · name, status, branch or other fields", '/', false), runeAction("Change sort order", "O · cycle ordering", 'o', false), runeAction("Recent activity", "V · lifecycle changes", 'v', false))
 	if tasks {
-		items = append(items, runeAction("Tasks and result review", "T · open the task board", 't', false))
+		items = append(items, runeAction("Background approvals", "! · inspect and answer live agent requests", '!', false), runeAction("Tasks and result review", "T · open the task board", 't', false))
 	}
 	return append(items, runeAction("Agent policies", "G · host-managed defaults", 'g', false), runeAction("Auth proxy", "Y · live status and worker sessions", 'y', false), runeAction("Proxy settings", "P · general egress policy", 'p', false), runeAction("Credential broker settings", "B · configured credential routes", 'b', false), runeAction("Help", "? · all keyboard shortcuts", '?', false), runeAction("Quit TUI", "Q · sandboxes remain; local previews close", 'q', false))
 }

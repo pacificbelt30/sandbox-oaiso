@@ -132,10 +132,25 @@ node example.mjs
 - Expected output: `0 hello`. Do not log options or put secrets in argv.
 - TypeScript rejects fractions, non-finite values and unsafe integers before sending and rejects unsafe received numbers rather than returning rounded values. Use Go or Python for larger 64-bit integers.
 
+## Answer a pending agent request
+
+**Unreleased (main)**
+
+For a new [manually reviewed task](guides/approvals.md), include `Agent` (`codex` or `claude`), `BackgroundTask` (task text) and `ApprovalMode` (for example `suggest`) in the `launch` or `create` request. Omit `AgentArgs`. You can also answer for an existing worker. Check `capabilities.methods` and `BackgroundApprovals` in `proxy_capabilities`.
+
+| Local API v1 | Python | TypeScript | Result |
+|---|---|---|---|
+| `list_approvals` | `list_approvals(worker)` | `listApprovals(worker)` | Pending summaries. Omit `worker` to list the entire proxy |
+| `get_approval` | `get_approval(request_id)` | `getApproval(id)` | Request including `worker_id`, `tool`, `details` and expiry |
+| `decide_approval` | `decide_approval(request_id, worker_id, decision)` | `decideApproval(id, workerID, decision)` | Receipt with `id`, `worker_id`, `decision` and `decided_at` |
+
+`params.id` is the 32-character ID of the reviewed action. The outer call sequence `id` and launch `RequestID` serve different purposes. Authorize the caller before displaying potentially sensitive `details`. After human review, submit the full `worker_id` and `decision` (`approve` or `deny`). Refresh on `conflict`. For `outcome_unknown`, inspect the worker and avoid automatic retries. Check tool success separately after acceptance.
+
 ## Cancellation and deadlines
 
 | Operation | Cancellation means |
 |---|---|
+| `decide_approval` | The decision may already have been recorded. Check the queue and worker before taking further action |
 | `wait` | Cancel the wait only; the worker continues |
 | `exec` | Propagate cancellation to the guest command; reconcile races with completion/disconnection |
 | `create` / `launch` | Use Go cancellation/cleanup; query the request and remove remaining resources |

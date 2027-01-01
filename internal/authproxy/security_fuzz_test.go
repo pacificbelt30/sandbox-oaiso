@@ -33,6 +33,13 @@ func FuzzUnissuedWorkerAuthorization(f *testing.F) {
 		if w.Code != 401 {
 			t.Fatalf("unissued credential status %d", w.Code)
 		}
+		r = httptest.NewRequest("POST", "/approval", strings.NewReader(approvalBody))
+		r.Header.Set("X-Codex-Token", header)
+		w = httptest.NewRecorder()
+		p.handleApproval(w, r)
+		if w.Code != http.StatusUnauthorized || len(p.approvals) != 0 {
+			t.Fatal("invalid worker reached the approval queue")
+		}
 	})
 }
 func FuzzModelAuthorization(f *testing.F) {

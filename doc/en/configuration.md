@@ -197,7 +197,7 @@ Under `[run]`:
 | `template` | `default_template` | `--template` |
 | `agent` | `shell` | `--agent` |
 | `token_ttl` | `default_token_ttl` | `--token-ttl` |
-| `approval_mode` | `suggest` | `--approval-mode` |
+| `approval_mode` | `suggest` | `--approval-mode` · [Background approvals](guides/approvals.md) |
 | `user` | `current` | `--user` |
 | `shell_type` | `default_shell_type` | `--shell-type` |
 | `auto_build` | `auto_build` | Config only |

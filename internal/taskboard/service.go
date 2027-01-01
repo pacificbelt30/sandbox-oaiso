@@ -6,12 +6,14 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/pacificbelt30/codex-dock/pkg/cxd/approval"
 )
 
 type RuntimeState struct {
-	Found, Running       bool
-	ID, Workspace, Image string
-	ExitCode             int
+	Found, Running, BackgroundAgent bool
+	ID, Workspace, Image            string
+	ExitCode                        int
 }
 type Runtime interface {
 	Launch(context.Context, Task, Attempt, bool) (string, error)
@@ -19,8 +21,9 @@ type Runtime interface {
 	Stop(context.Context, string) error
 }
 type Service struct {
-	Store   Store
-	Runtime Runtime
+	Store     Store
+	Runtime   Runtime
+	Approvals approval.Connect
 }
 
 func (s *Service) Create(ctx context.Context, spec Spec) (Task, error) {
@@ -161,6 +164,29 @@ func (s *Service) sync(ctx context.Context, id string) (Task, error) {
 	if state.Found {
 		if state.Running {
 			newState = "running"
+			// The proxy owns the requests. Persist only the observed state
+			// and never an action, operator credential or approval capability.
+			if state.BackgroundAgent && s.Approvals != nil {
+				if a.Worker != "" && a.Worker != state.ID {
+					return t, fmt.Errorf("task worker has changed, check the recorded attempt")
+				}
+				lookup, cancel := context.WithTimeout(ctx, 5*time.Second)
+				defer cancel()
+				svc, err := s.Approvals(lookup)
+				if err != nil {
+					return t, fmt.Errorf("checking pending approvals: %w", err)
+				}
+				pending, err := svc.ListApprovals(lookup, state.ID)
+				if err != nil {
+					return t, fmt.Errorf("checking pending approvals: %w", err)
+				}
+				for _, req := range pending {
+					if req.WorkerID == state.ID {
+						newState = "awaiting_approval"
+						break
+					}
+				}
+			}
 		} else if t.State == "cancelled" {
 			newState = "cancelled"
 		} else if state.ExitCode == 0 {

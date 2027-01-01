@@ -20,6 +20,10 @@ import (
 // Used by both host CLI and real Kata acceptance. The final marker can only
 // be reached after the official CLI executes Bash and returns its tool result.
 func serveClaudeFixture(w http.ResponseWriter, r *http.Request, oauth bool) {
+	serveClaudeTool(w, r, oauth, false)
+}
+
+func serveClaudeTool(w http.ResponseWriter, r *http.Request, oauth, allowDeniedResult bool) {
 	if r.Header.Get("Anthropic-Version") != defaultAnthropicVersion {
 		http.Error(w, "missing API version", 400)
 		return
@@ -61,7 +65,7 @@ func serveClaudeFixture(w http.ResponseWriter, r *http.Request, oauth bool) {
 		}
 		_ = json.Unmarshal(message.Content, &blocks)
 		for _, block := range blocks {
-			if block.Type == "tool_result" && strings.Contains(string(block.Content), "CXD_CLAUDE_TOOL_OK") {
+			if block.Type == "tool_result" && (allowDeniedResult || strings.Contains(string(block.Content), "CXD_CLAUDE_TOOL_OK")) {
 				toolDone = true
 			}
 		}

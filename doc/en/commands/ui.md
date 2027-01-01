@@ -58,6 +58,7 @@ The `C`, `X`, `/`, `O`, and `V` instance actions are available in v0.0.6 and lat
 | `Z` | List [recovery points](../guides/managed-workspaces.md#save-and-restore-a-stopped-vm) and restore into a new VM (v0.0.8) |
 | `K` | Review and save a recovery point for the selected stopped VM (v0.0.8) |
 | `T` | Open [tasks and result review](../guides/tasks.md) (v0.0.8) |
+| `!` | [Background approvals](../guides/approvals.md) · Unreleased (main) |
 | `S` | Stop selected worker with a 10-second grace period |
 | `D` | Force-remove selected worker |
 | `A` | Stop all running workers in the list |

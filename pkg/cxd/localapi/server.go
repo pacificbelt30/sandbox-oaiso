@@ -190,6 +190,8 @@ func (s *server) dispatch(ctx context.Context, r Request) (any, error) {
 		return result, err
 	}
 	switch r.Method {
+	case "list_approvals", "get_approval", "decide_approval":
+		return dispatchApproval(ctx, b, r)
 	case "capabilities", "proxy_capabilities", "profiles", "resource_policies", "list":
 		if decode(r.Params, &struct{}{}) != nil {
 			return nil, errInvalid

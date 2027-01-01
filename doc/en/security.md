@@ -136,6 +136,12 @@
 
 [Claude Code](claude-code.md) · [Acceptance record](../testing.md#claude-codeの受入) (Japanese)
 
+## Background approval authority
+
+**Unreleased (main)**. [Background approvals](guides/approvals.md) answer an agent prompt. Kata, mount, proxy and usage limits remain in force. A guest can submit a request using its own credentials. The displayed content cannot guarantee what the guest will actually do. Treat commands and patches as untrusted input.
+
+Holders of the admin secret can read and answer all requests on that proxy. An embedding application must authorize callers before showing details and check worker identity again before answering. A worker filter confers no access control. The proxy excludes action bodies from task and audit records. Agent history, output or project files may still contain related data.
+
 ## Operation audit
 
 - v0.0.4: [Persistence, gap detection, capacity and failure behavior](guides/audit.md). Local root-resistant integrity is not guaranteed.

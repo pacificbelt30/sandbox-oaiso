@@ -19,6 +19,8 @@
 - 結果JSONへ候補・CLI実体・イメージアーカイブ・bundle manifest・試験バイナリ・受入ログのSHA-256を記録します。
 - 調査時点のcommit、追跡済み差分のhash、検証スクリプトのhashも記録。信頼するoperator向けの記録で、署名済み配布証跡ではありません。
 
+**未リリース（main）** — `run`では`TestApprovalCLIs`と`TestKataBackgroundApprovals`も必須です。CodexとClaude Codeで承認前の未実行、承認後の実行、拒否時の未実行と重複回答の拒否を確認します。実KataではCLI、TUI、Go APIと`api stdio`から操作します。候補と同じソースの認証プロキシfixture、guard、ワーカーのentrypointを使います。
+
 ## 準備
 
 | 必要なもの | 条件 |

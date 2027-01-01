@@ -43,6 +43,7 @@
 | 起動時点からの差分を確認・回収する | [比較とファイル別レビュー](guides/sandbox-ui.md#起動時点との比較とファイル別レビュー)（v0.0.8以降） |
 | CPU・メモリ・容量と停止記録を確認する | [資源診断](guides/sandbox-ui.md#cpuメモリと停止理由)（v0.0.8以降） |
 | Codex／Claude Codeを使う | [エージェント](guides/agents.md)・[Claude Code](claude-code.md) |
+| 実行中のエージェントの操作を承認・拒否する | [実行中の承認と拒否](guides/approvals.md) (未リリース（main）) |
 | ホストと製品の認証を分ける | [認証方式とプロファイル](guides/authentication.md) |
 | ファイル共有・所有者・権限を確認する | [workspace](workspace.md) |
 | VMの状態や残存資源を調べる | [VM管理](vm.md) |

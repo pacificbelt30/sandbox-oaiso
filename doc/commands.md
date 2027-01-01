@@ -17,6 +17,7 @@
 | [`oaiso run`](commands/run.md) | サンドボックスコンテナの起動 | オプション・承認モード・並列実行・パッケージ管理 |
 | [`oaiso workspace`](guides/managed-workspaces.md) / [`oaiso recovery-point`](guides/managed-workspaces.md) | 管理workspaceと停止VMの復元点（v0.0.8以降） | plan / create / list / inspect / clone / rm |
 | [`oaiso task`](guides/tasks.md) | タスク台帳と結果レビュー（v0.0.8以降） | create / run / stop / retry / test / review / plan / accept / board |
+| [`oaiso approval`](guides/approvals.md) | 実行中のエージェントの操作を承認・拒否する · 未リリース（main） | list / show / approve / deny / ui |
 | [`oaiso completion`](commands/completion.md) | Tab 補完スクリプトの生成 | Bash・Zsh・Fish・PowerShell |
 | [`oaiso profile`](commands/run.md#資源プロファイル) | 資源プロファイルの表示・定義JSON生成 | `--node`・`--json`・`define --pids-limit` |
 | [`oaiso default`](configuration.md#プロジェクト設定) | `oaiso run` の既定エージェントを表示・変更 | グローバル設定または `--local` |

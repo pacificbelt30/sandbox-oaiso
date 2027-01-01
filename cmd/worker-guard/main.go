@@ -23,7 +23,11 @@ func main() {
 	}
 	switch os.Args[1] {
 	case "capabilities":
-		if err := json.NewEncoder(os.Stdout).Encode([]string{"temporary-storage-probe-v1", "worker-mtls-v1", "process-nofile-v1", "agent-state-probe-v1"}); err != nil {
+		if err := json.NewEncoder(os.Stdout).Encode([]string{"temporary-storage-probe-v1", "worker-mtls-v1", "process-nofile-v1", "agent-state-probe-v1", "background-approvals-v1"}); err != nil {
+			die(err)
+		}
+	case "background-agent":
+		if err := backgroundAgent(); err != nil {
 			die(err)
 		}
 	case "transport-install":

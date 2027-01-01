@@ -56,6 +56,7 @@ nav:
           - Codexの状態保存: guides/agent-state.md
           - Claude Code: claude-code.md
       - タスクと結果レビュー: guides/tasks.md
+      - 実行中の承認と拒否: guides/approvals.md
       - ファイル共有とworktree: workspace.md
       - 実行ごとの利用上限: guides/usage-limits.md
       - 接続・帯域・FD・I/Oの上限: guides/resource-limits.md
@@ -146,6 +147,7 @@ nav:
               - Launch methods and support: en/guides/agents.md
               - Host-managed defaults: en/guides/agent-policies.md
               - Tasks and result review: en/guides/tasks.md
+              - Background approvals: en/guides/approvals.md
               - Codex state storage: en/guides/agent-state.md
               - Claude Code: en/claude-code.md
           - Per-execution usage limits: en/guides/usage-limits.md

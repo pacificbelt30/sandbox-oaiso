@@ -16,8 +16,8 @@
 |---|---|
 | OpenAI REST API | 公式OpenAPIのPOST `/responses`・`/responses/compact`・`/chat/completions`・`/completions`・`/embeddings`・`/moderations`。要求・応答・参照型・認証方式・接続先 |
 | Codex設定 | `model_provider`・`model_providers`・`chatgpt_base_url`、使用中のapps・圧縮・WebSocket設定 |
-| Codex CLI | root／execのヘルプ。使用するフラグの存在・引数・説明 |
-| Codex app-server | CLIから生成するInitialize／ThreadStart／TurnStart／TurnInterruptのJSON Schema |
+| Codex CLI | root／exec／app-serverのヘルプ。使用するフラグの存在・引数・説明 |
+| Codex app-server | 初期化・ログイン、スレッド・ターン、コマンド・ファイル変更・権限の承認要求と回答、差分更新・要求解決のJSON Schema |
 | OpenAI SDK | Responsesの要求型とイベント型 |
 | Codex認証 | 上流のOAuth保存・更新関連ソースのフィンガープリント |
 | Claude Code CLI | root／auth statusのヘルプ。使用するフラグの存在・引数・説明 |
@@ -68,8 +68,9 @@
 - 仕様の説明文・例・並び順だけの変更を可能な範囲で除外します。
 - 型互換性を証明できない変更は保守的に保留します。
 
-- Codex app-server・OpenAI SDK・Claude Agent SDKは、本製品がその公開型を直接解釈しているわけではないため`advisory`です。
-- 破壊的な差分も`review`として記録し、実行系が壊れたと断定しません。
+- **未リリース（main）** — [実行中の承認](guides/approvals.md)でCodex app-serverを使うため、選択したスキーマは必須です。Claude Codeのストリーム入出力と権限確認フラグも必須です。
+- OpenAI SDKとClaude Agent SDKの公開型は`advisory`です。
+- `advisory`の破壊的な差分は`review`として記録します。実動作はCLIとKataの試験で確認します。
 - 監視範囲はmanifestで選択した操作・ファイル・フラグに限られます。
 - SDKのimport先を全再帰して比較するものではありません。
 

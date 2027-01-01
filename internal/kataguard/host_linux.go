@@ -26,11 +26,12 @@ type Config struct {
 	DNS                                              []string
 }
 type Guard struct {
-	config           Config
-	manifest         Manifest
-	profiles         []ResourceProfile
-	temporaryStorage bool
-	agentState       bool
+	config              Config
+	manifest            Manifest
+	profiles            []ResourceProfile
+	temporaryStorage    bool
+	agentState          bool
+	backgroundApprovals bool
 }
 
 func trustedOwner(info os.FileInfo) bool {
@@ -74,7 +75,7 @@ func New(c Config) (*Guard, error) {
 	if err != nil {
 		return nil, fmt.Errorf("loading node resource profiles: %w", err)
 	}
-	g := &Guard{config: c, manifest: m, profiles: profiles, temporaryStorage: launcherTemporaryStorage(m.Assets["launcher"].Path), agentState: launcherFeature(m.Assets["launcher"].Path, "agent-state-probe-v1")}
+	g := &Guard{config: c, manifest: m, profiles: profiles, temporaryStorage: launcherTemporaryStorage(m.Assets["launcher"].Path), agentState: launcherFeature(m.Assets["launcher"].Path, "agent-state-probe-v1"), backgroundApprovals: launcherFeature(m.Assets["launcher"].Path, "background-approvals-v1")}
 	for _, p := range profiles {
 		if p.PIDLimit != 512 && !g.supportsPIDProfiles() {
 			return nil, fmt.Errorf("non-512 PID profiles require prepared guest policy assets; update and reseal the guest image before enabling them")

@@ -5,7 +5,7 @@ export type * from './types.js';
 type Method = keyof MethodParams;
 export interface CallOptions { signal?: AbortSignal; timeoutMs?: number }
 export interface Call<T> { id: number; result: Promise<T>; cancel: () => Promise<MethodResults['cancel']> }
-const mutations = new Set<string>(['create','launch','start','stop','remove','remove_request','quarantine','exec','write_file','start_job','kill_job','checkpoint','remove_checkpoint']);
+const mutations = new Set<string>(['decide_approval','create','launch','start','stop','remove','remove_request','quarantine','exec','write_file','start_job','kill_job','checkpoint','remove_checkpoint']);
 const codes = new Set(['invalid_argument','version_mismatch','conflict','cleanup_pending','outcome_unknown','request_gone','in_progress','capacity','not_found','canceled','deadline_exceeded','permission_denied','output_limit','not_initialized','busy','internal','transport_lost','protocol_error']);
 
 export class APIError extends Error {
@@ -122,6 +122,11 @@ export class Client {
   profiles(options?: CallOptions) { return this.call('profiles', {}, options); }
   resourcePolicies(options?: CallOptions) { return this.call('resource_policies', {}, options); }
   resourceUsage(workerID: string, options?: CallOptions) { return this.call('resource_usage', { worker_id: workerID }, options); }
+  listApprovals(worker = '', options?: CallOptions) { return this.call('list_approvals', { worker }, options); }
+  getApproval(id: string, options?: CallOptions) { return this.call('get_approval', { id }, options); }
+  decideApproval(id: string, workerID: string, decision: 'approve' | 'deny', options?: CallOptions) {
+    return this.call('decide_approval', { id, worker_id: workerID, decision }, options);
+  }
   proxyCapabilities(options?: CallOptions) { return this.call('proxy_capabilities', {}, options); }
   async exec(workerID: string, argv: string[], input: { stdin?: Uint8Array; env?: string[]; workingDir?: string } = {}, options?: CallOptions): Promise<Omit<APIExecResult, 'stdout' | 'stderr'> & { stdout: Buffer; stderr: Buffer }> {
     const r = await this.call('exec', { worker_id: workerID, argv, stdin: input.stdin === undefined ? undefined : Buffer.from(input.stdin).toString('base64'), env: input.env, working_dir: input.workingDir }, options);

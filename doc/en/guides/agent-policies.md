@@ -6,6 +6,8 @@ Available: **v0.0.6 and later**.
 
 Oaiso can keep Codex and Claude Code defaults for approvals, reasoning, history, and related behavior on the host. Policies live in owner-private `~/.config/codex-dock/agent-policies/config.toml`; repositories cannot change host-only fields.
 
+**Unreleased (main)** — Use `interactive` for [manual decisions on background tasks](approvals.md). `approve-for-me` and `autonomous` keep their automatic behavior. `--detach` alone never changes the policy to automatic approval.
+
 ## Start here
 
 ```bash

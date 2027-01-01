@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/pacificbelt30/codex-dock/internal/approvalwire"
 	"github.com/pacificbelt30/codex-dock/internal/netquota"
 	"github.com/pacificbelt30/codex-dock/internal/networkpolicy"
 	"github.com/pacificbelt30/codex-dock/internal/policyevents"
@@ -54,6 +55,7 @@ type Proxy struct {
 	storeCreds            credentialstore.Credentials // protected by refreshMu
 	storeVersion          string                      // protected by refreshMu
 	caseConnectionVersion string                      // immutable after initialization
+	approvals             map[string]*pendingApproval // live worker calls, protected by mu
 	tokens                map[string]*tokenRecord     // containerName -> record
 	tokensByValue         map[string]*tokenRecord     // token -> same record, protected by mu
 	revokedRuns           map[identity.Identity]bool
@@ -433,6 +435,11 @@ func (p *Proxy) Start() error {
 		adminMux.HandleFunc("/admin/session", p.handleAdminSession)
 	}
 
+	if p.SupportsBackgroundApprovals() {
+		mux.HandleFunc(approvalwire.Path, p.handleApproval)
+		adminMux.HandleFunc("/admin/approvals", p.handleAdminApprovals)
+		adminMux.HandleFunc("/admin/approvals/bind", p.handleApprovalBind)
+	}
 	if p.cfg.AdminListenAddr != "" {
 		// Serve /admin/* on a dedicated listener so workers cannot reach token
 		// issuance. With AdminBindEgress this binds to the egress IP only, so the

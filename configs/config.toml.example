@@ -116,8 +116,9 @@ token_ttl = 3600
 #   <uid>[:<gid>]  explicit, e.g. "1000:1000"
 user = "current"
 
-# Codex CLI approval mode.                             flag: --approval-mode
+# Agent approval mode.                             flag: --approval-mode
 #   suggest | auto-edit | full-auto | danger
+# For a detached manual Codex/Claude task, review with oaiso approval ui.
 approval_mode = "suggest"
 
 # Optional per-user defaults; a repository's oaiso.toml can override
