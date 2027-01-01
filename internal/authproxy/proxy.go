@@ -32,6 +32,7 @@ type Proxy struct {
 	lifecycleMu           sync.Mutex
 	stopped               bool
 	startedAt             time.Time
+	monitor               monitor
 	done                  chan struct{}
 	transportCA           *workertransport.Authority
 	usageLedger           *usage.Ledger

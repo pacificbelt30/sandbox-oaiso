@@ -200,7 +200,13 @@ X-Proxy-Admin-Secret: <管理secret>
 |---|---|
 | `GET /admin/status` | 200。取得時刻、認証方式、制限、ワーカー名順の `sessions` |
 | `GET /admin/session?container=demo` | 200。1 件の状態、期限、通信状況、モデル制限、設定時の利用枠と消費量 |
-| `POST /admin/session` | 204。確認済みのセッションを変更 |
+| `POST /admin/session` | 確認済みのセッションを変更。標準は 204、下記の拡張形式は 200 |
+
+現行の CLI と TUI は `X-Oaiso-Console-Version: 2` を付けて拡張形式を要求します。ヘッダーを省くと従来の形式で応答します。
+
+- `status` は `monitor` に `traffic`、`flights`、`events`、`alerts`、`diagnostics` を返します。履歴の `sequence` は同じ起動時刻 `started_at` の中で単調に増えます。[集計範囲と上限](../commands/proxy.md#通信と認証の問題を調べる)も参照してください。
+- 各セッションに `traffic` が加わります。個別取得では該当する `alerts` と `diagnostics` も返します。プロバイダー全体の警告は `status` で確認します。
+- 変更が成功すると `container`、`action`、`previous_revision`、変更後の `state` と `revision` を返します。`revoke` は `state` が `revoked` となり、`revision` を省きます。
 
 変更時は次の JSON で `container` と `revision` を取得時の値に置き換えます。`revision` は操作対象を識別する値で、ワーカーの認証には使えません。
 
@@ -209,5 +215,5 @@ X-Proxy-Admin-Secret: <管理secret>
 ```
 
 - `action` は `pause`、`resume`、`disconnect`、`revoke` のいずれかです。[操作の影響と確認方法](../commands/proxy.md#認証プロキシの状態とセッションを操作する)を参照してください。
-- 不正なクエリ、4 KiB を超える本文、項目の重複、未知の項目は 400 です。取得時に対象がなければ 404、変更時の期限切れ・世代不一致・操作拒否は 409 です。
+- 不正なクエリ、4 KiB を超える本文、項目の重複、未知の項目は 400 です。取得時に対象がなければ 404、変更時の期限切れ・世代不一致・操作拒否は 409 です。必要な相互 TLS 証明書の未登録・期限切れで変更できない場合は 422 です。
 - 応答に API キー、OAuth トークン、ワーカーの短命トークン、秘密鍵は含めません。利用枠が有効でも読み取れない場合は `metered: true` のまま `usage` を省略します。

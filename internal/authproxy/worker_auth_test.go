@@ -207,6 +207,10 @@ func TestWorkerWebSocketLeaseEndsOnRevocationAndExpiry(t *testing.T) {
 				if err != nil || d.InFlight != 1 || d.Requests != 1 {
 					t.Fatal("stream activity missing from proxy status", err)
 				}
+				status, err := p.ProxyStatus(t.Context())
+				if err != nil || status.Monitor == nil || len(status.Monitor.Flights) != 1 || status.Monitor.Flights[0].Route != "openai-ws" || status.Monitor.Flights[0].Container != "worker" {
+					t.Fatal("WebSocket did not appear in traffic", err)
+				}
 				changeSession(t, p, "worker", reason)
 			case "revoke":
 				p.RevokeToken("worker")

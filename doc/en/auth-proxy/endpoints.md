@@ -175,7 +175,13 @@ The following operations are available only on that listener. All responses set 
 |---|---|
 | `GET /admin/status` | 200 with observation time, provider modes, limits and `sessions` sorted by worker name |
 | `GET /admin/session?container=demo` | 200 with state, expiry, activity, model policy and any configured usage budget and counters |
-| `POST /admin/session` | 204 after changing the reviewed session |
+| `POST /admin/session` | Change the reviewed session. Returns 204 by default or 200 in the extended format |
+
+The CLI and TUI request the extended format with `X-Oaiso-Console-Version: 2`. Omit the header for the original response format.
+
+- `status` includes `monitor` with `traffic`, `flights`, `events`, `alerts` and `diagnostics`. Event `sequence` increases within a single process identified by `started_at`. See [scope and limits](../commands/proxy.md#investigate-traffic-and-authentication).
+- Each session adds `traffic`. A single-session lookup also includes applicable `alerts` and `diagnostics`. Use `status` for provider-wide alerts.
+- A successful change returns `container`, `action`, `previous_revision` and the resulting `state` and `revision`. Revocation sets `state` to `revoked` and omits `revision`.
 
 Replace `container` and `revision` in this example with the values you reviewed. A revision identifies a session state and cannot authenticate a worker.
 
@@ -184,5 +190,5 @@ Replace `container` and `revision` in this example with the values you reviewed.
 ```
 
 - Set `action` to `pause`, `resume`, `disconnect` or `revoke`. See [effects and verification](../commands/proxy.md#inspect-and-control-auth-proxy-sessions).
-- Invalid session queries, bodies over 4 KiB, duplicate members or unknown fields return 400. Missing sessions return 404 on lookup. Expired sessions, stale revisions and refused actions return 409 on change.
+- Invalid session queries, bodies over 4 KiB, duplicate members or unknown fields return 400. Missing sessions return 404 on lookup. Expired sessions, stale revisions and refused actions return 409 on change. A missing or expired required mTLS binding returns 422 for changes that require it.
 - Responses omit API keys, OAuth and worker tokens, and private keys. If usage counters cannot be read, the session keeps `metered: true` and omits `usage`.

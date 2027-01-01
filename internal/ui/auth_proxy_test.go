@@ -102,6 +102,20 @@ func TestAuthProxyPanelReviewsOneSessionAndRejectsReplacements(t *testing.T) {
 	back()
 	key(tcell.KeyRune, 'r')
 	untilList("active · " + tview.Escape(worker))
+	key(tcell.KeyRune, 'T')
+	dialog("auth-monitor", "Current sessions")
+	key(tcell.KeyRune, 'w')
+	dialog("auth-monitor", "Traffic · "+worker)
+	key(tcell.KeyRune, 'E')
+	dialog("auth-monitor", "issue  "+worker)
+	key(tcell.KeyRune, 'd')
+	dialog("auth-monitor", "Local checks")
+	key(tcell.KeyRune, 'A')
+	dialog("auth-monitor", "session_expiring")
+	key(tcell.KeyRune, 'W')
+	dialog("auth-monitor", "other")
+	back()
+	untilList("active · " + tview.Escape(worker))
 	key(tcell.KeyRune, 'I')
 	dialog("auth-detail", "2 active")
 	back()
@@ -179,6 +193,17 @@ func TestAuthProxySessionControlsFitNarrowTerminals(t *testing.T) {
 		}
 	}
 	check(2, "demo")
+	panel.update(authproxy.ProxyStatus{ObservedAt: time.Now(), Monitor: &authproxy.Monitor{}, Sessions: []authproxy.Session{session}}, "", nil)
+	panel.openMonitor("traffic")
+	check(1, "Traffic")
+	panel.update(authproxy.ProxyStatus{}, "", errors.New("listener offline"))
+	if text := panel.monitor.text.GetText(false); !strings.Contains(text, "listener offline") || strings.Contains(text, "requests") {
+		t.Fatal("stale metrics after disconnect", text)
+	}
+	panel.update(authproxy.ProxyStatus{ObservedAt: time.Now(), Monitor: &authproxy.Monitor{Traffic: authproxy.Traffic{Requests: 8}}}, "", nil)
+	if text := panel.monitor.text.GetText(false); !strings.Contains(text, "8 requests") {
+		t.Fatal("monitor failed to reconnect", text)
+	}
 	panel.sessionPage(nil, authproxy.SessionDetail{Session: session})
 	check(1, "Worker")
 	session.State = authproxy.SessionPaused

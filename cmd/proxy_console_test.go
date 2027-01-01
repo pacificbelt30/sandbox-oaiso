@@ -83,6 +83,11 @@ func TestProxyConsoleCommandsUseConfiguredAuthorityAndReviewedRevision(t *testin
 		args []string
 	}{
 		{"status", []string{"extra"}},
+		{"traffic [WORKER]", []string{"a", "b"}},
+		{"events [WORKER]", []string{"--limit=0"}},
+		{"events [WORKER]", []string{"--limit=257"}},
+		{"alerts [WORKER]", []string{""}},
+		{"diagnose [WORKER]", []string{"--yes"}},
 		{"inspect WORKER", []string{}},
 		{"revoke WORKER", []string{"one", "two", "--yes"}},
 		{"pause WORKER", []string{d.Container}},
@@ -113,8 +118,13 @@ func TestProxyConsoleCommandsUseConfiguredAuthorityAndReviewedRevision(t *testin
 	if _, err := run("pause WORKER", "--yes", "--revision=stale", d.Container); err == nil || changes.Load() != 0 {
 		t.Fatal("old revision accepted")
 	}
-	if _, err := run("pause WORKER", "-y", "--revision", d.Revision, d.Container); err != nil || changes.Load() != 1 {
-		t.Fatal("approved change failed", err)
+	output, err = run("pause WORKER", "-y", "--revision", d.Revision, d.Container, "--json")
+	var receipt authproxy.SessionResult
+	if err != nil || changes.Load() != 1 || json.Unmarshal([]byte(output), &receipt) != nil || receipt.Revision != "" || receipt.PreviousRevision != d.Revision {
+		t.Fatal("legacy change reported a stale revision", err)
+	}
+	if _, err := run("traffic [WORKER]"); err == nil || !strings.Contains(err.Error(), "monitoring unavailable") {
+		t.Fatal("reported fabricated legacy traffic", err)
 	}
 	// An override must not carry a configured or implicit admin secret with it.
 	viper.Set("proxy.admin_url", "http://127.0.0.1:18081")
@@ -152,5 +162,92 @@ func TestProxyConsoleRejectsLegacyAndUnauthorizedWithoutReturningBodies(t *testi
 		if code == 401 && !strings.Contains(err.Error(), "denied access") {
 			t.Fatal("missing actionable authority error", err)
 		}
+	}
+}
+
+func TestProxyConsoleMonitorCommandsAndNewRevision(t *testing.T) {
+	isolatedProfiles(t)
+	t.Setenv("HOME", t.TempDir())
+	const secret = "private-test-admin-secret"
+	t.Setenv("CODEX_DOCK_PROXY_ADMIN_SECRET", secret)
+	now := time.Now().UTC()
+	session := authproxy.Session{Container: "worker", State: authproxy.SessionActive, Revision: "reviewed", Provider: "any", Traffic: &authproxy.Traffic{Requests: 4}}
+	var writes atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("X-Proxy-Admin-Secret") != secret {
+			w.WriteHeader(401)
+			return
+		}
+		if r.URL.Path == "/admin/mode" {
+			_, _ = fmt.Fprint(w, `{"worker_token_auth":true,"session_control":true}`)
+			return
+		}
+		if r.Header.Get("X-Oaiso-Console-Version") != "2" {
+			w.WriteHeader(400)
+			return
+		}
+		switch {
+		case r.URL.Path == "/admin/status" && r.Method == "GET":
+			_ = json.NewEncoder(w).Encode(authproxy.ProxyStatus{
+				StartedAt: now.Add(-time.Minute), ObservedAt: now, Sessions: []authproxy.Session{session},
+				Monitor: &authproxy.Monitor{
+					Traffic:     authproxy.Traffic{Requests: 12},
+					Events:      []authproxy.ConsoleEvent{{Sequence: 1, Action: "issue", Container: "worker"}, {Sequence: 2, Action: "bind", Container: "worker"}},
+					Alerts:      []authproxy.Finding{{Level: "warning", Code: "session_expiring", Container: "worker"}},
+					Diagnostics: []authproxy.Finding{{Level: "warning", Code: "usage_limit", Container: "worker"}},
+				},
+			})
+		case r.URL.Path == "/admin/session" && r.Method == "GET":
+			_ = json.NewEncoder(w).Encode(authproxy.SessionDetail{Session: session, ObservedAt: now})
+		case r.URL.Path == "/admin/session" && r.Method == "POST":
+			n := writes.Add(1)
+			revision := "new-revision"
+			if n > 1 {
+				revision = session.Revision
+			}
+			_ = json.NewEncoder(w).Encode(authproxy.SessionResult{Action: "pause", Container: session.Container, PreviousRevision: session.Revision, Revision: revision, State: authproxy.SessionPaused})
+		default:
+			w.WriteHeader(404)
+		}
+	}))
+	defer server.Close()
+	viper.Set("proxy.admin_url", server.URL)
+	run := func(use string, args ...string) (string, error) {
+		t.Helper()
+		c := newProxyConsoleCommand(use, "test")
+		var out strings.Builder
+		c.SetOut(&out)
+		c.SetErr(&out)
+		c.SetArgs(args)
+		c.SilenceUsage = true
+		err := c.ExecuteContext(t.Context())
+		if strings.Contains(out.String(), secret) {
+			t.Fatal("disclosed fixture secret")
+		}
+		return out.String(), err
+	}
+	for _, tc := range []struct {
+		use  string
+		args []string
+		want string
+	}{
+		{"traffic [WORKER]", []string{"--json"}, `"requests":12`},
+		{"traffic [WORKER]", []string{"worker"}, "4 requests"},
+		{"diagnose [WORKER]", []string{"worker"}, "usage_limit"},
+		{"alerts [WORKER]", []string{"worker", "--json"}, `"code":"session_expiring"`},
+		{"events [WORKER]", []string{"worker", "-n", "1", "--json"}, `"action":"bind"`},
+	} {
+		output, err := run(tc.use, tc.args...)
+		if err != nil || !strings.Contains(output, tc.want) || strings.Contains(output, `"action":"issue"`) || writes.Load() != 0 {
+			t.Fatalf("bad read-only output for %s %q %v", tc.use, output, err)
+		}
+	}
+	output, err := run("pause WORKER", "worker", "-y", "--json")
+	var result authproxy.SessionResult
+	if err != nil || json.Unmarshal([]byte(output), &result) != nil || result.Revision != "new-revision" || result.PreviousRevision != "reviewed" || result.State != "paused" || writes.Load() != 1 {
+		t.Fatal("stale or missing receipt", err)
+	}
+	if _, err := run("pause WORKER", "worker", "-y", "--json"); err == nil || !strings.Contains(err.Error(), "outcome unknown") || writes.Load() != 2 {
+		t.Fatal("accepted a stale receipt or retried a mutation", err)
 	}
 }

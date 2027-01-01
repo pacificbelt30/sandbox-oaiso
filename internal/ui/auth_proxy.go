@@ -32,6 +32,7 @@ type authProxyPanel struct {
 	refresh func()
 	back    func()
 	message string
+	monitor *authMonitor
 }
 
 func (d *sandboxDesktop) openAuthProxy(connect proxyconsole.Connect, preferred string) {
@@ -77,13 +78,17 @@ func (d *sandboxDesktop) openAuthProxy(connect proxyconsole.Connect, preferred s
 }
 
 func (p *authProxyPanel) show() {
-	buttons := tview.NewForm().AddButton("Proxy info", p.info).AddButton("Refresh", p.refresh).AddButton("Back", p.back)
-	hint := tview.NewTextView().SetText("Enter session · I proxy info\nR refresh · Esc back")
+	buttons := tview.NewForm().AddButton("Proxy info", p.info).AddButton("Monitor", func() { p.openMonitor(proxyconsole.Traffic) }).AddButton("Refresh", p.refresh).AddButton("Back", p.back)
+	hint := tview.NewTextView().SetText("Enter session · I info · R refresh · Esc back\nT traffic · D diagnose · E events · A alerts")
 	body := tview.NewFlex().SetDirection(tview.FlexRow).AddItem(p.header, 2, 0, false).
 		AddItem(p.list, 0, 1, true).AddItem(buttons, 3, 0, false).AddItem(hint, 2, 0, false)
-	fitDesktopActions(body, buttons, hint, "Info", "R", "Back")
+	fitDesktopActions(body, buttons, hint, "I", "T", "R", "Esc")
 	navigate := p.d.pageFormNavigation(p.list, buttons, p.back)
 	body.SetInputCapture(func(e *tcell.EventKey) *tcell.EventKey {
+		if view := monitorKey(e.Rune()); view != "" {
+			p.openMonitor(view)
+			return nil
+		}
 		switch e.Rune() {
 		case 'r', 'R':
 			p.refresh()
@@ -105,6 +110,9 @@ func (p *authProxyPanel) update(s authproxy.ProxyStatus, preferred string, err e
 		preferred = p.status.Sessions[index].Container
 	}
 	p.status = s
+	if p.monitor != nil {
+		defer p.renderMonitor()
+	}
 	p.list.Clear()
 	if err != nil {
 		p.message = proxyconsole.Text(err.Error())
@@ -120,8 +128,18 @@ func (p *authProxyPanel) update(s authproxy.ProxyStatus, preferred string, err e
 	if s.Revoked {
 		source = "REVOKED"
 	}
-	p.header.SetText(fmt.Sprintf("OpenAI %s · Anthropic %s · %s · mTLS=%t\n%s · %s UTC",
-		proxyconsole.Text(s.OpenAI.Mode), proxyconsole.Text(s.Anthropic.Mode), proxyconsole.Text(source),
+	alerts := map[string]int{}
+	banner := ""
+	if m := s.Monitor; m != nil {
+		for _, a := range m.Alerts {
+			alerts[a.Container]++
+		}
+		if len(m.Alerts) > 0 {
+			banner = fmt.Sprintf("! %d alerts · ", len(m.Alerts))
+		}
+	}
+	p.header.SetText(fmt.Sprintf("%sOpenAI %s · Anthropic %s · %s · mTLS=%t\n%s · %s UTC",
+		banner, proxyconsole.Text(s.OpenAI.Mode), proxyconsole.Text(s.Anthropic.Mode), proxyconsole.Text(source),
 		s.WorkerMTLS, proxyconsole.Summary(s), s.ObservedAt.UTC().Format("15:04:05")))
 	if len(s.Sessions) == 0 {
 		p.list.AddItem("No unexpired sessions", "Enter for proxy details", 0, p.info)
@@ -133,6 +151,9 @@ func (p *authProxyPanel) update(s authproxy.ProxyStatus, preferred string, err e
 			selected = index
 		}
 		line := fmt.Sprintf("%s · %s", proxyconsole.Text(session.State), proxyconsole.Text(session.Container))
+		if count := alerts[session.Container]; count > 0 {
+			line += fmt.Sprintf(" · !%d", count)
+		}
 		hint := fmt.Sprintf("%s left · %s · %d requests · %d in flight",
 			proxyconsole.Remaining(session.ExpiresAt, s.ObservedAt), proxyconsole.Text(session.Provider), session.Requests, session.InFlight)
 		p.list.AddItem(tview.Escape(line), tview.Escape(hint), 0, func() { p.inspect(p.client, session) })
@@ -176,11 +197,14 @@ func (p *authProxyPanel) sessionPage(client authproxy.ConsoleService, detail aut
 	action := func(label, action string) {
 		form.AddButton(label, func() { p.confirm(client, detail.Session, action) })
 	}
-	if detail.State == authproxy.SessionPaused {
-		action("Resume", authproxy.Resume)
-	} else {
-		action("Pause", authproxy.Pause)
-		action("Disconnect", authproxy.Disconnect)
+	usable := !detail.WorkerMTLS || detail.MTLSBound && detail.ObservedAt.Before(detail.MTLSExpiresAt)
+	if usable {
+		if detail.State == authproxy.SessionPaused {
+			action("Resume", authproxy.Resume)
+		} else {
+			action("Pause", authproxy.Pause)
+			action("Disconnect", authproxy.Disconnect)
+		}
 	}
 	action("Revoke", authproxy.Revoke)
 	form.AddButton("Refresh", func() { p.inspect(client, detail.Session) })
@@ -196,14 +220,14 @@ func (p *authProxyPanel) confirm(client authproxy.ConsoleService, session authpr
 	}
 	p.d.confirmation(prompt, func() {
 		p.d.work(func(ctx context.Context) (func(), error) {
-			err := client.ControlSession(ctx, change)
+			result, err := client.ControlSession(ctx, change)
 			return func() {
 				p.returnToList()
 				if err != nil {
 					p.d.message(err.Error())
 					return
 				}
-				p.d.message(fmt.Sprintf("Applied %s to %q.", action, session.Container))
+				p.d.message(proxyconsole.Applied(result))
 			}, nil
 		})
 	}, func() {})

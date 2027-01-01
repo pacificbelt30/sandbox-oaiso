@@ -13,6 +13,10 @@ import (
 	"github.com/pacificbelt30/codex-dock/internal/strictjson"
 )
 
+// Existing clients strictly decode responses. Send the added fields and
+// change receipts only when the client opts in to this console version.
+const consoleVersionHeader = "X-Oaiso-Console-Version"
+
 func (p *Proxy) handleAdminStatus(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	if !p.requireAdmin(w, r) {
@@ -26,6 +30,12 @@ func (p *Proxy) handleAdminStatus(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		w.WriteHeader(http.StatusServiceUnavailable)
 		return
+	}
+	if r.Header.Get(consoleVersionHeader) != "2" {
+		status.Monitor = nil
+		for i := range status.Sessions {
+			status.Sessions[i].Traffic = nil
+		}
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(status)
@@ -48,6 +58,9 @@ func (p *Proxy) handleAdminSession(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(http.StatusNotFound)
 			return
 		}
+		if r.Header.Get(consoleVersionHeader) != "2" {
+			detail.Traffic, detail.Alerts, detail.Diagnostics = nil, nil, nil
+		}
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(detail)
 	case http.MethodPost:
@@ -56,11 +69,21 @@ func (p *Proxy) handleAdminSession(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(http.StatusBadRequest)
 			return
 		}
-		if err := p.ControlSession(r.Context(), change); err != nil {
+		result, err := p.ControlSession(r.Context(), change)
+		if err != nil {
+			if errors.Is(err, errSessionTLS) {
+				w.WriteHeader(http.StatusUnprocessableEntity)
+				return
+			}
 			w.WriteHeader(http.StatusConflict)
 			return
 		}
-		w.WriteHeader(http.StatusNoContent)
+		if r.Header.Get(consoleVersionHeader) != "2" {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(result)
 	default:
 		w.WriteHeader(http.StatusMethodNotAllowed)
 	}
@@ -117,11 +140,31 @@ func (r *RemoteProxy) InspectSession(ctx context.Context, name string) (SessionD
 	return d, err
 }
 
-func (r *RemoteProxy) ControlSession(ctx context.Context, change SessionChange) error {
+func (r *RemoteProxy) ControlSession(ctx context.Context, change SessionChange) (SessionResult, error) {
 	if !change.valid() {
-		return fmt.Errorf("invalid session change")
+		return SessionResult{}, fmt.Errorf("invalid session change")
 	}
-	return r.consoleRequest(ctx, "/admin/session", &change, nil)
+	var result SessionResult
+	if err := r.consoleRequest(ctx, "/admin/session", &change, &result); err != nil {
+		return SessionResult{}, err
+	}
+	return result, nil
+}
+
+func (s SessionResult) matches(c SessionChange) bool {
+	if s.Action != c.Action || s.Container != c.Container || s.PreviousRevision != c.Revision {
+		return false
+	}
+	if c.Action == Revoke {
+		return s.State == SessionRevoked && s.Revision == ""
+	}
+	if s.Revision == "" || s.Revision == c.Revision {
+		return false
+	}
+	if c.Action == Pause {
+		return s.State == SessionPaused
+	}
+	return s.State == SessionActive
 }
 
 func (r *RemoteProxy) consoleRequest(ctx context.Context, path string, change *SessionChange, out any) error {
@@ -136,6 +179,7 @@ func (r *RemoteProxy) consoleRequest(ctx context.Context, path string, change *S
 		return fmt.Errorf("invalid auth proxy admin request")
 	}
 	req.Header.Set(r.adminSecretHeader, r.adminSecret)
+	req.Header.Set(consoleVersionHeader, "2")
 	if change != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
@@ -155,13 +199,27 @@ func (r *RemoteProxy) consoleRequest(ctx context.Context, path string, change *S
 		return fmt.Errorf("auth proxy denied access, check the admin secret")
 	case http.StatusNotFound:
 		return fmt.Errorf("session missing or expired, refresh proxy status")
+	case http.StatusUnprocessableEntity:
+		return errSessionTLS
 	case http.StatusConflict:
 		return fmt.Errorf("session changed or action rejected, refresh and check the session, credentials and audit storage")
 	}
-	if change != nil && resp.StatusCode == http.StatusNoContent {
+	if change != nil {
+		result, ok := out.(*SessionResult)
+		if !ok {
+			return fmt.Errorf("missing session result")
+		}
+		if resp.StatusCode == http.StatusNoContent {
+			// A legacy server acknowledged the change without a new revision.
+			*result = SessionResult{Action: change.Action, Container: change.Container, PreviousRevision: change.Revision}
+			return nil
+		}
+		if resp.StatusCode != http.StatusOK || strictjson.Decode(resp.Body, 4<<10, result) != nil || !result.matches(*change) {
+			return fmt.Errorf("auth proxy change outcome unknown, inspect the session before retrying")
+		}
 		return nil
 	}
-	if change == nil && resp.StatusCode == http.StatusOK {
+	if resp.StatusCode == http.StatusOK {
 		if err := strictjson.Decode(resp.Body, 16<<20, out); err != nil {
 			return fmt.Errorf("invalid or oversized auth proxy response")
 		}

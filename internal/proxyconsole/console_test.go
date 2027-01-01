@@ -28,11 +28,11 @@ func (f *sessionFixture) InspectSession(_ context.Context, name string) (authpro
 	return authproxy.SessionDetail{Session: f.status.Sessions[0], ObservedAt: f.status.ObservedAt}, nil
 }
 
-func (f *sessionFixture) ControlSession(_ context.Context, change authproxy.SessionChange) error {
+func (f *sessionFixture) ControlSession(_ context.Context, change authproxy.SessionChange) (authproxy.SessionResult, error) {
 	f.changes = append(f.changes, change)
 	s := &f.status.Sessions[0]
 	if s.Revision != change.Revision || s.Container != change.Container {
-		return fmt.Errorf("wrong worker or revision")
+		return authproxy.SessionResult{}, fmt.Errorf("wrong worker or revision")
 	}
 	s.Revision += "x"
 	s.State = authproxy.SessionActive
@@ -41,8 +41,9 @@ func (f *sessionFixture) ControlSession(_ context.Context, change authproxy.Sess
 	}
 	if change.Action == authproxy.Revoke {
 		f.status.Sessions = nil
+		s.State, s.Revision = authproxy.SessionRevoked, ""
 	}
-	return nil
+	return authproxy.SessionResult{Container: change.Container, Action: change.Action, PreviousRevision: change.Revision, Revision: s.Revision, State: s.State}, nil
 }
 
 func TestInteractiveConsoleReviewsChangesAndNeverExecutesInput(t *testing.T) {

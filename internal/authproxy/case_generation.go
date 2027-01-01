@@ -51,6 +51,6 @@ func (p *Proxy) revokeCaseTokens() {
 	defer p.mu.Unlock()
 	p.caseRevoked = true
 	for name := range p.tokens {
-		p.removeTokenLocked(name)
+		p.removeTokenLocked(name, Revoke)
 	}
 }

@@ -92,6 +92,9 @@ func Overview(s authproxy.ProxyStatus) string {
 	fmt.Fprintf(&b, "Limits      connections=%s  per source=%s  bytes/s per source=%s\n",
 		limit(n.MaxConnections), limit(n.MaxConnectionsPerSource), limit(n.BytesPerSecond))
 	fmt.Fprintf(&b, "Sessions    %s\n", Summary(s))
+	if s.Monitor != nil {
+		fmt.Fprintf(&b, "Traffic     %s\nAlerts      %d active · %d diagnostics (see alerts and diagnose)\n", trafficLine(s.Monitor.Traffic), len(s.Monitor.Alerts), len(s.Monitor.Diagnostics))
+	}
 	b.WriteString("Provider modes reflect loaded credentials. No upstream check or inference performed.")
 	return b.String()
 }
@@ -148,5 +151,10 @@ func Detail(d authproxy.SessionDetail) string {
 		fmt.Fprintf(&b, "            unmetered=%d  indeterminate=%t\n", u.UnmeteredRequests, u.Indeterminate)
 	}
 	fmt.Fprintf(&b, "Revision    %s", Text(d.Revision))
+	if d.Traffic != nil {
+		fmt.Fprintf(&b, "\nTraffic     %s", trafficLine(*d.Traffic))
+	}
+	writeFindings(&b, d.Alerts)
+	writeFindings(&b, d.Diagnostics)
 	return b.String()
 }

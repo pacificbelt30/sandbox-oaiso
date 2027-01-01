@@ -21,7 +21,7 @@ func meteredProxy(t *testing.T) *Proxy {
 	if err := os.Chmod(dir, 0700); err != nil {
 		t.Fatal(err)
 	}
-	p, err := NewProxy(Config{UsageStateDir: dir, TokenTTL: 3600, AdminSecret: strings.Repeat("s", 32), AdminListenAddr: "127.0.0.1:0"})
+	p, err := NewProxy(Config{ListenAddr: "127.0.0.1:0", UsageStateDir: dir, TokenTTL: 3600, AdminSecret: strings.Repeat("s", 32), AdminListenAddr: "127.0.0.1:0"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -138,6 +138,10 @@ func TestUsageByteLimitNeverWritesBeyondCombinedBudget(t *testing.T) {
 	s, err := p.Usage("worker")
 	if err != nil || s.Bytes != 20 || w.Body.Len() > 15 {
 		t.Fatalf("combined body limit exceeded: %+v forwarded=%d err=%v", s, w.Body.Len(), err)
+	}
+	d, err := p.InspectSession(t.Context(), "worker")
+	if err != nil || d.Traffic == nil || d.Traffic.Errors != 1 || d.Traffic.Responses != 1 || !hasFinding(d.Diagnostics, "usage_byte_limit") || !hasFinding(d.Alerts, "budget_bytes_100") {
+		t.Fatal("mid-response cutoff counted as a success or lost the byte-limit diagnosis", err)
 	}
 }
 

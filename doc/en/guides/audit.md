@@ -12,6 +12,8 @@
 | Independent profiles | Create, OAuth refresh, encryption migration, key method changes | Profile root, `audit/` |
 | Embedded auth proxy | Proxy operations above | `Config.AuditDirectory`, otherwise `UsageStateDir/audit/`; no persistence when both are empty |
 
+**Unreleased (main)**. [Auth session operations](../commands/proxy.md#inspect-and-control-auth-proxy-sessions) use distinct `pause`, `resume`, `disconnect` and `revoke` actions. A successful `resume` records credential checks and approval. Revocation or replacement may still win before the change takes effect. Check the effective state with `proxy inspect`. Read these records with a matching version. Older readers reject unfamiliar action names.
+
 `proxy serve --audit-dir /absolute/path` explicitly selects a directory. Case proxies persist under `CaseProxyOptions.UsageStateDir/audit/`; OAuth refreshes through custom Stores are also recorded at the proxy boundary. Never share audit storage with workers. Hashing predictable IDs does not guarantee anonymity. Arbitrary guest commands and upstream processing are outside this audit's scope. Reasons are fixed codes such as `completed`, `failed`, `canceled`, `storage_full` and network denial codes. An `error` outcome is a failure response, not a guarantee of no state change.
 
 ## Verify and export

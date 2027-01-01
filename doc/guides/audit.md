@@ -14,6 +14,8 @@
 | 独立した認証ストア | 作成・OAuth更新・暗号化移行・鍵方式変更 | profileルートの`audit/` |
 | 組み込みAuth Proxy | 上記Proxy操作 | `Config.AuditDirectory`を指定。省略時は`UsageStateDir/audit/`。両方空なら保存しない |
 
+**未リリース（main）**。[認証セッションの操作](../commands/proxy.md#認証プロキシの状態とセッションを操作する)を `pause`、`resume`、`disconnect`、`revoke` に区別します。`resume` の成功記録は認証情報の確認と再開の承認を示します。その後に失効や再発行が先に確定する場合があるため、実際の状態は `proxy inspect` で確認してください。新しい操作名を含む記録は対応版で読み取ってください。旧版は未知の操作名を拒否します。
+
 - `proxy serve --audit-dir /絶対パス`で保存先を指定できます。
 - Go APIのケースProxyは`CaseProxyOptions.UsageStateDir`を指定すると、その下の`audit/`へ保存します。独自Storeを使ったOAuth更新もProxy側で記録します。
 - 作業VMへ監査領域を共有しないでください。

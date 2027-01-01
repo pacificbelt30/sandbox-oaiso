@@ -34,6 +34,10 @@ func init() {
 	for _, spec := range []struct{ use, short string }{
 		{"status", "Show live auth proxy capabilities and unexpired worker sessions"},
 		{"inspect WORKER", "Inspect a session's expiry, activity, model policy and usage budget"},
+		{"traffic [WORKER]", "Show requests, response latency, errors and in-flight traffic"},
+		{"diagnose [WORKER]", "Explain local credential, certificate, budget and recent request failures"},
+		{"events [WORKER]", "Show recent session changes and request failures in time order"},
+		{"alerts [WORKER]", "Show active expiry and usage alerts"},
 		{"console", "Enter the interactive auth proxy command console"},
 		{"ui", "Open the auth proxy TUI without a worker node"},
 		{"pause WORKER", "Cancel requests and pause a worker's auth session"},
@@ -51,7 +55,9 @@ func newProxyConsoleCommand(use, short string) *cobra.Command {
 	var asJSON, yes bool
 	name := cmd.Name()
 	interactive := name == "ui" || name == "console"
-	mutation := !interactive && name != "status" && name != "inspect"
+	report := proxyconsole.IsReport(name)
+	query := proxyconsole.Query{View: name}
+	mutation := !interactive && !report && name != "status" && name != "inspect"
 	if mutation || name == "inspect" {
 		cmd.Args = cobra.ExactArgs(1)
 	}
@@ -61,11 +67,24 @@ func newProxyConsoleCommand(use, short string) *cobra.Command {
 	if !interactive {
 		f.BoolVar(&asJSON, "json", false, "Print structured output")
 	}
+	if report {
+		cmd.Args = cobra.MaximumNArgs(1)
+		f.BoolVar(&query.Watch, "watch", false, "Refresh every 2 seconds (one JSON object per update with --json)")
+		if name == proxyconsole.Events {
+			f.IntVarP(&query.Limit, "limit", "n", proxyconsole.DefaultEventLimit, fmt.Sprintf("Initial number of matching events (1 to %d)", authproxy.EventLimit))
+		}
+	}
 	if mutation {
 		f.BoolVarP(&yes, "yes", "y", false, "Confirm this session change (required)")
 		f.StringVar(&revision, "revision", "", "Require the revision previously returned by inspect")
 	}
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
+		if name == proxyconsole.Events && (query.Limit < 1 || query.Limit > authproxy.EventLimit) {
+			return fmt.Errorf("--limit must be 1 to %d", authproxy.EventLimit)
+		}
+		if len(args) > 0 && args[0] == "" {
+			return fmt.Errorf("worker name cannot be empty")
+		}
 		if mutation && !yes {
 			return fmt.Errorf("inspect the session with oaiso proxy inspect WORKER, then confirm %s with --yes", name)
 		}
@@ -80,6 +99,14 @@ func newProxyConsoleCommand(use, short string) *cobra.Command {
 		client, err := connect(ctx)
 		if err != nil {
 			return err
+		}
+		if report {
+			query.Worker = ""
+			query.JSON = asJSON
+			if len(args) > 0 {
+				query.Worker = args[0]
+			}
+			return query.Run(ctx, client, out)
 		}
 		switch name {
 		case "console":
@@ -114,13 +141,14 @@ func newProxyConsoleCommand(use, short string) *cobra.Command {
 		if err != nil {
 			return err
 		}
-		if err := client.ControlSession(ctx, change); err != nil {
+		result, err := client.ControlSession(ctx, change)
+		if err != nil {
 			return err
 		}
 		if asJSON {
-			return json.NewEncoder(out).Encode(change)
+			return json.NewEncoder(out).Encode(result)
 		}
-		_, err = fmt.Fprintf(out, "Applied %s to %q.\n", name, change.Container)
+		_, err = fmt.Fprintln(out, proxyconsole.Applied(result))
 		return err
 	}
 	return cmd

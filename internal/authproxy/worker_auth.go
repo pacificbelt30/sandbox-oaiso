@@ -46,13 +46,12 @@ func (p *Proxy) workerRequest(r *http.Request, allowAPIKey bool) (*http.Request,
 	var lease context.Context
 	var policy *identity.ModelPolicy
 	var budget *tokenUsage
+	var sample *activity
 	now := time.Now()
 	rec := p.liveWorkerLocked(r, token, now)
 	if rec != nil && p.brokerProviderAllowed(rec.Identity.Provider, r.URL.Path) {
 		lease = rec.context
-		rec.requests.Add(1)
-		rec.inFlight.Add(1)
-		rec.lastRequest.Store(now.UnixNano())
+		sample = p.monitor.start(r, rec)
 		policy = rec.ModelPolicy
 		if rec.UsagePolicy != nil {
 			budget = &tokenUsage{key: rec.usageKey, policy: rec.UsagePolicy}
@@ -63,6 +62,7 @@ func (p *Proxy) workerRequest(r *http.Request, allowAPIKey bool) (*http.Request,
 		return nil, nil, false
 	}
 	parent := context.WithValue(r.Context(), modelPolicyKey{}, policy)
+	parent = context.WithValue(parent, activityKey{}, sample)
 	if budget != nil {
 		parent = context.WithValue(parent, usagePolicyKey{}, budget)
 	}
@@ -72,8 +72,8 @@ func (p *Proxy) workerRequest(r *http.Request, allowAPIKey bool) (*http.Request,
 	return r.WithContext(ctx), func() {
 		stop()
 		stopConnection()
+		sample.finish(ctx)
 		cancel()
-		rec.inFlight.Add(-1)
 	}, true
 }
 

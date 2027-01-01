@@ -45,6 +45,7 @@ func (p *Proxy) WorkerTransport(_ context.Context, token string, ttl int) (worke
 	rec.transportKeyHash = workertransport.Binding(string(leaf.RawSubjectPublicKeyInfo))
 	rec.transportExpiresAt = leaf.NotAfter.UTC()
 	rec.revision = rand.Text()
+	p.monitor.event("bind", rec.ContainerName)
 	return config, nil
 }
 

@@ -360,7 +360,17 @@ func testKataNetworkRevocation(t *testing.T, secure, resources bool) {
 		if s.Container != name || !s.MTLSBound || s.InFlight < 2 || s.Revision == "" || s.LastRequestAt.IsZero() {
 			t.Fatal("auth proxy status did not identify the live, bound streaming worker")
 		}
+		var live struct {
+			Traffic authproxy.Traffic  `json:"traffic"`
+			Flights []authproxy.Flight `json:"flights"`
+		}
+		if err := json.Unmarshal(console(t, "", "traffic", name, "--json"), &live); err != nil || live.Traffic.InFlight < 2 || live.Traffic.Responses < 2 || len(live.Flights) < 2 {
+			t.Fatal("auth proxy traffic did not report live streams and response headers", err)
+		}
 		console(t, "", "revoke", name, "--yes", "--revision", s.Revision)
+		if !bytes.Contains(console(t, "", "events", name, "--json"), []byte(`"action":"revoke"`)) {
+			t.Fatal("revoked worker disappeared from events")
+		}
 	} else if err := proxy.RevokeTokenChecked(name); err != nil {
 		t.Fatal(err)
 	}
@@ -486,12 +496,19 @@ print('usage limits PASS')`
 			if err := json.Unmarshal(console(t, "", "inspect", options.Name, "--json"), &detail); err != nil || !detail.MTLSBound || detail.Usage == nil || detail.Usage.Requests != 1 || detail.Usage.Policy.MaxRequests != 2 {
 				t.Fatalf("missing execution budget in proxy inspect: %v", err)
 			}
-			console(t, "", "disconnect", options.Name, "--yes", "--revision", detail.Revision)
+			var resultChange authproxy.SessionResult
+			if err := json.Unmarshal(console(t, "", "disconnect", options.Name, "--yes", "--revision", detail.Revision, "--json"), &resultChange); err != nil || resultChange.PreviousRevision != detail.Revision || resultChange.Revision == "" || resultChange.Revision == detail.Revision || resultChange.State != authproxy.SessionActive {
+				t.Fatal("disconnect returned a stale revision or wrong state", err)
+			}
 			command := exec.CommandContext(ctx, "python3", "-c", authProxyScreen+"\n"+authProxyProbe, binary, config, options.Name)
 			if output, err := command.CombinedOutput(); err != nil {
 				t.Fatalf("public TUI auth proxy review: %v\n%s", err, output)
 			}
 			probe([]int{401})
+			diagnosis := console(t, "", "diagnose", "--json")
+			if !bytes.Contains(diagnosis, []byte(`"code":"worker_auth"`)) || !bytes.Contains(diagnosis, []byte(`"code":"paused"`)) {
+				t.Fatal("diagnostics missing rejected worker credentials or paused session")
+			}
 			if stale := exec.CommandContext(ctx, binary, "--config", config, "proxy", "resume", options.Name, "--yes", "--revision", detail.Revision); stale.Run() == nil {
 				t.Fatal("CLI accepted a stale revision")
 			}
@@ -502,6 +519,18 @@ print('usage limits PASS')`
 			t.Log("verified: auth proxy CLI status, revoke, inspect, disconnect, dashboard review, pause, HTTP 401, stale revision rejection and console resume")
 		}
 		probe([]int{200, 429})
+		if secure {
+			if !bytes.Contains(console(t, "", "alerts", options.Name, "--json"), []byte(`"code":"budget_requests_100"`)) {
+				t.Fatal("usage exhaustion missing from alerts")
+			}
+			events := console(t, "", "events", options.Name, "--json")
+			for _, marker := range []string{`"action":"disconnect"`, `"action":"pause"`, `"action":"resume"`, `"reason":"usage_limit"`} {
+				if !bytes.Contains(events, []byte(marker)) {
+					t.Fatal("session history missing", marker)
+				}
+			}
+			t.Log("verified: CLI in-flight traffic, dashboard monitor tabs, scoped history, auth diagnostics, new revision and budget alert")
+		}
 		stats, err := proxy.UsageContext(ctx, options.Name)
 		if err != nil || stats.Requests != 2 || stats.Tokens != 10 || stats.Active != 0 || stats.Indeterminate {
 			t.Fatalf("usage snapshot: %+v %v", stats, err)
@@ -531,6 +560,11 @@ print('usage limits PASS')`
 			t.Fatal(err)
 		}
 		probe([]int{429})
+		if secure {
+			if !bytes.Contains(console(t, "", "alerts", options.Name, "--json"), []byte(`"code":"budget_requests_100"`)) || bytes.Contains(console(t, "", "events", options.Name, "--json"), []byte(`"action":"pause"`)) {
+				t.Fatal("restart lost durable budget or replayed process-local history")
+			}
+		}
 		stats, err = proxy.UsageContext(ctx, options.Name)
 		if err != nil || stats.Requests != 2 || stats.Tokens != 10 {
 			t.Fatalf("proxy/worker restart reset budget: %+v %v", stats, err)

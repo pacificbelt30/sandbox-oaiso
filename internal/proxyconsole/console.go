@@ -28,17 +28,24 @@ func Review(s authproxy.Session, action string) (authproxy.SessionChange, string
 	default:
 		return authproxy.SessionChange{}, "", fmt.Errorf("unknown session action")
 	}
+	if action != authproxy.Revoke && (s.State == authproxy.SessionTLSExpired || s.State == authproxy.SessionUnbound) {
+		return authproxy.SessionChange{}, "", fmt.Errorf("action requires a bound, unexpired mTLS certificate, inspect the session first")
+	}
 	if action != authproxy.Revoke && (s.State == authproxy.SessionPaused) != (action == authproxy.Resume) {
 		return authproxy.SessionChange{}, "", fmt.Errorf("action unavailable in the current state, inspect the session first")
 	}
 	change := authproxy.SessionChange{Container: s.Container, Revision: s.Revision, Action: action}
-	prompt := fmt.Sprintf("%s session for %q?\n%s\nThe VM and general egress stay running.", action, s.Container, effect)
+	prompt := fmt.Sprintf("%s session for %q?\n%s\nOnly this session changes. The VM and general egress stay running.", action, s.Container, effect)
 	return change, prompt, nil
 }
 
 const help = `status              Proxy details and worker sessions
 list                Worker sessions
 inspect WORKER      Expiry, activity, model policy and budget
+traffic [WORKER]    Requests, latency, errors and live connections
+diagnose [WORKER]   Local checks and recent failures
+events [WORKER]     Last 20 matching events
+alerts [WORKER]     Current expiry and budget alerts
 pause WORKER        Cancel and block authenticated requests
 resume WORKER       Resume a paused session without extending it
 disconnect WORKER   Cancel current requests and allow retries
@@ -97,6 +104,9 @@ func Run(ctx context.Context, client authproxy.ConsoleService, in io.Reader, out
 func runSessionCommand(ctx context.Context, client authproxy.ConsoleService, line string, scanner *bufio.Scanner, out io.Writer) error {
 	action, name, _ := strings.Cut(line, " ")
 	name = strings.TrimSpace(name)
+	if IsReport(action) {
+		return (Query{View: action, Worker: name, Limit: DefaultEventLimit}).Run(ctx, client, out)
+	}
 	switch action {
 	case "inspect", authproxy.Pause, authproxy.Resume, authproxy.Disconnect, authproxy.Revoke:
 		if name == "" {
@@ -123,9 +133,18 @@ func runSessionCommand(ctx context.Context, client authproxy.ConsoleService, lin
 		_, err = fmt.Fprintln(out, "Cancelled.")
 		return err
 	}
-	if err := client.ControlSession(ctx, change); err != nil {
+	result, err := client.ControlSession(ctx, change)
+	if err != nil {
 		return err
 	}
-	_, err = fmt.Fprintf(out, "Applied %s to %q.\n", action, name)
+	_, err = fmt.Fprintln(out, Applied(result))
 	return err
+}
+
+func Applied(result authproxy.SessionResult) string {
+	text := fmt.Sprintf("Applied %s to %q.", result.Action, result.Container)
+	if result.State == "" {
+		return text + " Inspect the session to get the new state."
+	}
+	return text + " State " + Text(result.State) + "."
 }

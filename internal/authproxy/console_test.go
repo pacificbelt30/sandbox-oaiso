@@ -39,7 +39,7 @@ func changeSession(t *testing.T, client ConsoleService, name, action string) Ses
 		t.Fatal(err)
 	}
 	change := SessionChange{Container: name, Revision: d.Revision, Action: action}
-	if err := client.ControlSession(t.Context(), change); err != nil {
+	if _, err := client.ControlSession(t.Context(), change); err != nil {
 		t.Fatal(err)
 	}
 	return change
@@ -220,7 +220,7 @@ func TestConsolePausesOneSessionRetainingExpiryPolicyAndBudget(t *testing.T) {
 	if !strings.Contains(health.Body.String(), `"active_tokens":1`) {
 		t.Fatal("health counted a paused session as active")
 	}
-	if err := client.ControlSession(ctx, change); err == nil {
+	if _, err := client.ControlSession(ctx, change); err == nil {
 		t.Fatal("stale pause succeeded")
 	}
 	if got := meteredRequest(t, p, token, `{"model":"small"}`).Code; got != 401 {
@@ -283,7 +283,7 @@ func TestConsoleFailsClosedOnReplacementExpiryAndAuditFailure(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, action := range []string{Revoke, Pause, Disconnect, Resume} {
-		if err := p.ControlSession(t.Context(), SessionChange{"worker", d.Revision, action}); err == nil {
+		if _, err := p.ControlSession(t.Context(), SessionChange{"worker", d.Revision, action}); err == nil {
 			t.Fatalf("stale %s targeted a replacement using the same placeholder", action)
 		}
 	}
@@ -292,7 +292,7 @@ func TestConsoleFailsClosedOnReplacementExpiryAndAuditFailure(t *testing.T) {
 	}
 	changeSession(t, p, "worker", Pause)
 	d, _ = p.InspectSession(t.Context(), "worker")
-	if err := p.ControlSession(t.Context(), SessionChange{"worker", d.Revision, Resume}); err == nil {
+	if _, err := p.ControlSession(t.Context(), SessionChange{"worker", d.Revision, Resume}); err == nil {
 		t.Fatal("audit failure allowed resumption")
 	}
 	changeSession(t, p, "worker", Revoke)
@@ -303,7 +303,7 @@ func TestConsoleFailsClosedOnReplacementExpiryAndAuditFailure(t *testing.T) {
 	changeSession(t, p, "worker", Pause)
 	d, _ = p.InspectSession(t.Context(), "worker")
 	p.tokens["worker"].ExpiresAt = time.Now().Add(-time.Second)
-	if err := p.ControlSession(t.Context(), SessionChange{"worker", d.Revision, Resume}); err == nil {
+	if _, err := p.ControlSession(t.Context(), SessionChange{"worker", d.Revision, Resume}); err == nil {
 		t.Fatal("expired session resumed")
 	}
 }
@@ -325,7 +325,7 @@ func TestConsoleRefusesReplacedProfileAndNeverFollowsRedirects(t *testing.T) {
 	changeSession(t, client, "worker", Pause)
 	d, _ := client.InspectSession(t.Context(), "worker")
 	delete(store.items, "work")
-	if err = client.ControlSession(t.Context(), SessionChange{"worker", d.Revision, Resume}); err == nil {
+	if _, err = client.ControlSession(t.Context(), SessionChange{"worker", d.Revision, Resume}); err == nil {
 		t.Fatal("resumed access after profile deletion")
 	}
 	s, err := client.ProxyStatus(t.Context())
@@ -358,7 +358,7 @@ func TestConsoleConcurrentChangesSelectExactlyOneRevision(t *testing.T) {
 	d, _ := p.InspectSession(ctx, "worker")
 	cancelled, cancel := context.WithCancel(ctx)
 	cancel()
-	if err := p.ControlSession(cancelled, SessionChange{"worker", d.Revision, Pause}); !errors.Is(err, context.Canceled) {
+	if _, err := p.ControlSession(cancelled, SessionChange{"worker", d.Revision, Pause}); !errors.Is(err, context.Canceled) {
 		t.Fatal(err)
 	}
 	var wg sync.WaitGroup
@@ -366,7 +366,7 @@ func TestConsoleConcurrentChangesSelectExactlyOneRevision(t *testing.T) {
 	for i := range 24 {
 		wg.Go(func() {
 			action := []string{Pause, Disconnect}[i%2]
-			if p.ControlSession(ctx, SessionChange{"worker", d.Revision, action}) == nil {
+			if _, err := p.ControlSession(ctx, SessionChange{"worker", d.Revision, action}); err == nil {
 				wins.Add(1)
 			}
 			status, _ := p.ProxyStatus(ctx)
@@ -435,7 +435,7 @@ func TestConsoleResumeStaysBlockedUntilAuditAndCredentialsAreReady(t *testing.T)
 			checked := false
 			store.duringLoad = func() {
 				checked = true
-				if authorized() || p.ControlSession(ctx, change) == nil {
+				if _, err := p.ControlSession(ctx, change); authorized() || err == nil {
 					t.Fatal("pending resume granted access or accepted a competing resume")
 				}
 				switch outcome {
@@ -448,7 +448,7 @@ func TestConsoleResumeStaysBlockedUntilAuditAndCredentialsAreReady(t *testing.T)
 					changeSession(t, p, "target", Revoke)
 				}
 			}
-			err = p.ControlSession(ctx, change)
+			_, err = p.ControlSession(ctx, change)
 			want := outcome == "approved"
 			if !checked || (err == nil) != want || authorized() != want {
 				t.Fatal("resume disagrees with approval outcome", err)

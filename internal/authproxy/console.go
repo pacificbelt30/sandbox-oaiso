@@ -3,6 +3,7 @@ package authproxy
 import (
 	"context"
 	"crypto/rand"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -19,7 +20,7 @@ import (
 type ConsoleService interface {
 	ProxyStatus(context.Context) (ProxyStatus, error)
 	InspectSession(context.Context, string) (SessionDetail, error)
-	ControlSession(context.Context, SessionChange) error
+	ControlSession(context.Context, SessionChange) (SessionResult, error)
 }
 
 // These projections are deliberately separate from Config, tokenRecord and
@@ -49,6 +50,7 @@ type ProxyStatus struct {
 	BlockPrivate     bool            `json:"block_private"`
 	NetworkResources netquota.Limits `json:"network_resources"`
 	Sessions         []Session       `json:"sessions"`
+	Monitor          *Monitor        `json:"monitor,omitempty"`
 }
 
 type Session struct {
@@ -65,6 +67,7 @@ type Session struct {
 	Requests      int64     `json:"requests"`
 	InFlight      int64     `json:"in_flight"`
 	LastRequestAt time.Time `json:"last_request_at,omitzero"`
+	Traffic       *Traffic  `json:"traffic,omitempty"`
 }
 
 type SessionDetail struct {
@@ -75,6 +78,8 @@ type SessionDetail struct {
 	ProxyModels []string              `json:"proxy_models,omitempty"`
 	ModelPolicy *identity.ModelPolicy `json:"model_policy,omitempty"`
 	Usage       *usage.Snapshot       `json:"usage,omitempty"`
+	Alerts      []Finding             `json:"alerts,omitempty"`
+	Diagnostics []Finding             `json:"diagnostics,omitempty"`
 }
 
 type SessionChange struct {
@@ -83,7 +88,20 @@ type SessionChange struct {
 	Action    string `json:"action"`
 }
 
+// SessionResult is captured under the same lock as the change. A revoked
+// session (or a legacy server) has no revision to use for a subsequent action.
+type SessionResult struct {
+	Container        string `json:"container"`
+	Action           string `json:"action"`
+	PreviousRevision string `json:"previous_revision"`
+	Revision         string `json:"revision,omitempty"`
+	State            string `json:"state,omitempty"`
+}
+
+var errSessionTLS = errors.New("session requires a bound, unexpired mTLS certificate, check worker startup or restart the worker")
+
 const (
+	SessionRevoked    = "revoked"
 	SessionActive     = "active"
 	SessionPaused     = "paused"
 	SessionUnbound    = "unbound"
@@ -121,21 +139,20 @@ func (rec *tokenRecord) state(now time.Time, mtls bool) string {
 	}
 }
 
-// session is called with p.mu held. Counters describe authenticated AI and
+// session is called with p.mu and p.monitor.mu held. Counters describe authenticated AI and
 // broker requests, including policy denials, independently of durable usage.
 func (rec *tokenRecord) session(now time.Time, mtls bool) Session {
+	traffic := rec.traffic.snapshot()
 	s := Session{
 		Container: rec.ContainerName, Revision: rec.revision, Provider: rec.Identity.Provider,
 		State: rec.state(now, mtls), IssuedAt: rec.IssuedAt.UTC(), ExpiresAt: rec.ExpiresAt.UTC(),
 		MTLSExpiresAt: rec.transportExpiresAt,
 		MTLSBound:     rec.transportKeyHash != "", Restricted: rec.ModelPolicy != nil,
-		Metered: rec.UsagePolicy != nil, InFlight: rec.inFlight.Load(), Requests: rec.requests.Load(),
+		Metered: rec.UsagePolicy != nil, InFlight: traffic.InFlight, Requests: traffic.Requests,
+		LastRequestAt: traffic.LastRequestAt, Traffic: &traffic,
 	}
 	if s.Provider == "" {
 		s.Provider = "any"
-	}
-	if last := rec.lastRequest.Load(); last != 0 {
-		s.LastRequestAt = time.Unix(0, last).UTC()
 	}
 	return s
 }
@@ -145,9 +162,8 @@ func (p *Proxy) ProxyStatus(ctx context.Context) (ProxyStatus, error) {
 		return ProxyStatus{}, err
 	}
 	p.mu.RLock()
-	now := time.Now()
 	s := ProxyStatus{
-		Version: buildinfo.Version, StartedAt: p.startedAt, ObservedAt: now.UTC(),
+		Version: buildinfo.Version, StartedAt: p.startedAt,
 		Source: "host", Profile: p.cfg.ProfileName, Revoked: p.caseRevoked,
 		WorkerMTLS: p.WorkerTransportEnabled(), DefaultTTL: p.cfg.TokenTTL,
 		AllowedModels: slices.Clone(p.cfg.AllowedModels), BrokerRoutes: len(p.cfg.CredentialRoutes),
@@ -174,14 +190,54 @@ func (p *Proxy) ProxyStatus(ctx context.Context) (ProxyStatus, error) {
 	} else if p.anthropicAPIKey != "" {
 		s.Anthropic.Mode = "api-key"
 	}
+	// Model policy and usage key are immutable after a record is published.
+	type checks struct {
+		key    string
+		models *identity.ModelPolicy
+	}
+	policies := make(map[string]checks)
+	p.monitor.mu.Lock()
+	now := time.Now()
+	s.ObservedAt = now.UTC()
+	s.Monitor = p.monitor.snapshotLocked()
 	for _, rec := range p.tokens {
 		if now.Before(rec.ExpiresAt) {
 			s.Sessions = append(s.Sessions, rec.session(now, s.WorkerMTLS))
+			if rec.UsagePolicy != nil || rec.ModelPolicy != nil {
+				policies[rec.ContainerName] = checks{rec.usageKey, rec.ModelPolicy}
+			}
 		}
 	}
+	p.monitor.mu.Unlock()
 	p.mu.RUnlock()
 	slices.SortFunc(s.Sessions, func(a, b Session) int { return strings.Compare(a.Container, b.Container) })
+	sortFlights(s.Monitor.Flights)
+	s.checkProviders(now)
+	s.Monitor.anonymousFailures(now)
+	for _, session := range s.Sessions {
+		policy := policies[session.Container]
+		var budget *usage.Snapshot
+		if session.Metered {
+			budget = p.sessionBudget(policy.key)
+		}
+		s.Monitor.checkModels(session.Container, s.AllowedModels, policy.models)
+		s.Monitor.checkSession(now, session, s.WorkerMTLS, budget)
+	}
+	s.Monitor.sortFindings()
 	return s, nil
+}
+
+// The ledger takes its own lock. Always read outside the proxy locks by
+// captured execution key so replacements cannot redirect a budget lookup.
+func (p *Proxy) sessionBudget(key string) *usage.Snapshot {
+	if key == "" || p.usageLedger == nil {
+		return nil
+	}
+	snapshot, err := p.usageLedger.Inspect(key)
+	if err != nil {
+		return nil
+	}
+	return &snapshot
 }
 
 func (p *Proxy) InspectSession(ctx context.Context, name string) (SessionDetail, error) {
@@ -195,20 +251,24 @@ func (p *Proxy) InspectSession(ctx context.Context, name string) (SessionDetail,
 		p.mu.RUnlock()
 		return SessionDetail{}, fmt.Errorf("session missing or expired")
 	}
+	p.monitor.mu.Lock()
+	session := rec.session(now, p.WorkerTransportEnabled())
+	p.monitor.mu.Unlock()
 	d := SessionDetail{
-		Session: rec.session(now, p.WorkerTransportEnabled()), ObservedAt: now.UTC(), Profile: p.cfg.ProfileName, WorkerMTLS: p.WorkerTransportEnabled(),
+		Session: session, ObservedAt: now.UTC(), Profile: p.cfg.ProfileName, WorkerMTLS: p.WorkerTransportEnabled(),
 		ProxyModels: slices.Clone(p.cfg.AllowedModels), ModelPolicy: rec.ModelPolicy.Clone(),
 	}
 	key := rec.usageKey
 	p.mu.RUnlock()
 
-	// The ledger takes its own lock. Read by the captured execution key so a
-	// concurrent replacement cannot make this display another worker's budget.
 	if d.Metered {
-		if snapshot, err := p.usageLedger.Inspect(key); err == nil {
-			d.Usage = &snapshot
-		}
+		d.Usage = p.sessionBudget(key)
 	}
+	var m Monitor
+	m.checkModels(d.Container, d.ProxyModels, d.ModelPolicy)
+	m.checkSession(now, d.Session, d.WorkerMTLS, d.Usage)
+	m.sortFindings()
+	d.Alerts, d.Diagnostics = m.Alerts, m.Diagnostics
 	return d, nil
 }
 
@@ -225,11 +285,14 @@ func (p *Proxy) reviewedSessionLocked(ctx context.Context, c SessionChange) (*to
 	if c.Action != Revoke && (rec.resuming || rec.paused != (c.Action == Resume)) {
 		return nil, fmt.Errorf("action does not match current session state")
 	}
+	if c.Action != Revoke && p.WorkerTransportEnabled() && (rec.transportKeyHash == "" || !time.Now().Before(rec.transportExpiresAt)) {
+		return nil, errSessionTLS
+	}
 	return rec, nil
 }
 
 func (p *Proxy) approveResume(ctx context.Context, name string) (err error) {
-	finish, err := p.auditBegin("permission_change", name)
+	finish, err := p.auditBegin(Resume, name)
 	if err != nil {
 		return err
 	}
@@ -242,12 +305,12 @@ func (p *Proxy) approveResume(ctx context.Context, name string) (err error) {
 
 // ControlSession applies to exactly the reviewed lease and state. The original
 // expiry, identity, TLS binding and usage key never change on pause/resume.
-func (p *Proxy) ControlSession(ctx context.Context, c SessionChange) (err error) {
+func (p *Proxy) ControlSession(ctx context.Context, c SessionChange) (result SessionResult, err error) {
 	if !c.valid() {
-		return fmt.Errorf("invalid session change")
+		return result, fmt.Errorf("invalid session change")
 	}
 	if err := ctx.Err(); err != nil {
-		return err
+		return result, err
 	}
 	if c.Action == Resume {
 		// Reserve this attempt, keeping the worker blocked until the credential
@@ -256,7 +319,7 @@ func (p *Proxy) ControlSession(ctx context.Context, c SessionChange) (err error)
 		rec, err := p.reviewedSessionLocked(ctx, c)
 		if err != nil {
 			p.mu.Unlock()
-			return err
+			return result, err
 		}
 		rec.resuming = true
 		p.mu.Unlock()
@@ -265,14 +328,10 @@ func (p *Proxy) ControlSession(ctx context.Context, c SessionChange) (err error)
 		rec.resuming = false
 		if err != nil {
 			p.mu.Unlock()
-			return err
+			return result, err
 		}
 	} else {
-		action := "permission_change"
-		if c.Action == Revoke {
-			action = "revoke"
-		}
-		finish := p.auditRestrictive(action, c.Container)
+		finish := p.auditRestrictive(c.Action, c.Container)
 		defer func() { finish(err) }()
 		p.mu.Lock()
 	}
@@ -281,17 +340,24 @@ func (p *Proxy) ControlSession(ctx context.Context, c SessionChange) (err error)
 	// Revocation, expiry or replacement may have won while doing I/O.
 	rec, err := p.reviewedSessionLocked(ctx, c)
 	if err != nil {
-		return err
+		return result, err
 	}
+	result = SessionResult{Container: c.Container, Action: c.Action, PreviousRevision: c.Revision}
 	if c.Action == Revoke {
-		p.removeTokenLocked(c.Container)
-		return nil
+		p.removeTokenLocked(c.Container, Revoke)
+		result.State = SessionRevoked
+		return result, nil
 	}
+	// Publish the cause before cancellation can wake a stream and record its
+	// completion. Status readers cannot see a partial change while p.mu is held.
+	p.monitor.event(c.Action, c.Container)
 	rec.cancel()
 	rec.paused = c.Action == Pause
 	rec.revision = rand.Text()
 	if !rec.paused {
 		rec.context, rec.cancel = context.WithDeadline(context.Background(), rec.ExpiresAt)
 	}
-	return nil
+	result.Revision = rec.revision
+	result.State = rec.state(time.Now(), p.WorkerTransportEnabled())
+	return result, nil
 }

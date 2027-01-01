@@ -26,6 +26,7 @@ func isWebSocketRequest(r *http.Request) bool {
 func (p *Proxy) handleWebSocketProxy(w http.ResponseWriter, r *http.Request, targetURLStr string, inject func(http.Header)) {
 	targetURL, err := url.Parse(targetURLStr)
 	if err != nil {
+		observeResponse(r, http.StatusInternalServerError, "websocket_handshake")
 		http.Error(w, "invalid target URL", http.StatusInternalServerError)
 		return
 	}
@@ -50,6 +51,7 @@ func (p *Proxy) handleWebSocketProxy(w http.ResponseWriter, r *http.Request, tar
 		upstreamConn = secure
 	}
 	if err != nil {
+		observeResponse(r, http.StatusBadGateway, "websocket_handshake")
 		http.Error(w, "connecting to upstream WebSocket: "+err.Error(), http.StatusBadGateway)
 		return
 	}
@@ -62,6 +64,7 @@ func (p *Proxy) handleWebSocketProxy(w http.ResponseWriter, r *http.Request, tar
 	// real host credentials below so placeholder tokens never reach the upstream.
 	reqURI := targetURL.RequestURI()
 	if _, err := fmt.Fprintf(upstreamConn, "%s %s HTTP/1.1\r\nHost: %s\r\n", r.Method, reqURI, targetURL.Host); err != nil {
+		observeResponse(r, http.StatusBadGateway, "websocket_handshake")
 		http.Error(w, "writing upgrade request: "+err.Error(), http.StatusBadGateway)
 		return
 	}
@@ -74,12 +77,14 @@ func (p *Proxy) handleWebSocketProxy(w http.ResponseWriter, r *http.Request, tar
 	for k, vv := range headers {
 		for _, v := range vv {
 			if _, err := fmt.Fprintf(upstreamConn, "%s: %s\r\n", k, v); err != nil {
+				observeResponse(r, http.StatusBadGateway, "websocket_handshake")
 				http.Error(w, "writing headers: "+err.Error(), http.StatusBadGateway)
 				return
 			}
 		}
 	}
 	if _, err := fmt.Fprint(upstreamConn, "\r\n"); err != nil {
+		observeResponse(r, http.StatusBadGateway, "websocket_handshake")
 		http.Error(w, "writing header terminator: "+err.Error(), http.StatusBadGateway)
 		return
 	}
@@ -88,6 +93,7 @@ func (p *Proxy) handleWebSocketProxy(w http.ResponseWriter, r *http.Request, tar
 	upstreamBufReader := bufio.NewReader(upstreamConn)
 	upstreamResp, err := http.ReadResponse(upstreamBufReader, r)
 	if err != nil {
+		observeResponse(r, http.StatusBadGateway, "websocket_handshake")
 		http.Error(w, "reading upstream upgrade response: "+err.Error(), http.StatusBadGateway)
 		return
 	}
@@ -98,6 +104,11 @@ func (p *Proxy) handleWebSocketProxy(w http.ResponseWriter, r *http.Request, tar
 				w.Header().Add(k, v)
 			}
 		}
+		reason := ""
+		if upstreamResp.StatusCode < http.StatusBadRequest {
+			reason = "websocket_handshake"
+		}
+		observeResponse(r, upstreamResp.StatusCode, reason)
 		w.WriteHeader(upstreamResp.StatusCode)
 		_, _ = io.Copy(w, upstreamResp.Body)
 		_ = upstreamResp.Body.Close()
@@ -108,11 +119,13 @@ func (p *Proxy) handleWebSocketProxy(w http.ResponseWriter, r *http.Request, tar
 	// Hijack the client connection to take over the raw TCP stream.
 	hj, ok := w.(http.Hijacker)
 	if !ok {
+		observeResponse(r, http.StatusInternalServerError, "websocket_handshake")
 		http.Error(w, "WebSocket proxying requires HTTP/1.1", http.StatusInternalServerError)
 		return
 	}
 	clientConn, clientBufRW, err := hj.Hijack()
 	if err != nil {
+		observeResponse(r, http.StatusInternalServerError, "websocket_handshake")
 		log.Printf("WebSocket hijack error: %v", err)
 		return
 	}
@@ -122,26 +135,31 @@ func (p *Proxy) handleWebSocketProxy(w http.ResponseWriter, r *http.Request, tar
 
 	// Forward the 101 response to the client.
 	if _, err := fmt.Fprint(clientBufRW, "HTTP/1.1 101 Switching Protocols\r\n"); err != nil {
+		observeResponse(r, http.StatusInternalServerError, "websocket_handshake")
 		log.Printf("WebSocket: writing 101 to client: %v", err)
 		return
 	}
 	for k, vv := range upstreamResp.Header {
 		for _, v := range vv {
 			if _, err := fmt.Fprintf(clientBufRW, "%s: %s\r\n", k, v); err != nil {
+				observeResponse(r, http.StatusInternalServerError, "websocket_handshake")
 				log.Printf("WebSocket: writing 101 headers to client: %v", err)
 				return
 			}
 		}
 	}
 	if _, err := fmt.Fprint(clientBufRW, "\r\n"); err != nil {
+		observeResponse(r, http.StatusInternalServerError, "websocket_handshake")
 		log.Printf("WebSocket: writing 101 terminator to client: %v", err)
 		return
 	}
 	if err := clientBufRW.Flush(); err != nil {
+		observeResponse(r, http.StatusInternalServerError, "websocket_handshake")
 		log.Printf("WebSocket: flushing 101 to client: %v", err)
 		return
 	}
 
+	observeResponse(r, http.StatusSwitchingProtocols, "")
 	if p.cfg.Verbose {
 		fmt.Printf("WebSocket tunnel established: %s <-> %s\n", r.URL.Path, targetURLStr)
 	}
