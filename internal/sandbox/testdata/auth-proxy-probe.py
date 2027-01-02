@@ -21,7 +21,7 @@ process = subprocess.Popen(
 )
 
 
-def step(keys, marker):
+def step(keys, *markers):
     previous = screen.received
     if keys:
         os.write(master, keys)
@@ -29,9 +29,10 @@ def step(keys, marker):
     while time.monotonic() < deadline and process.poll() is None:
         if select.select([master], [], [], .1)[0]:
             screen.feed(os.read(master, 65536))
-            if screen.received > previous and marker in screen.text():
+            text = screen.text()
+            if screen.received > previous and all(marker in text for marker in markers):
                 return
-    raise AssertionError(("missing auth proxy TUI marker", marker))
+    raise AssertionError(("missing auth proxy TUI markers", markers))
 
 
 try:
@@ -39,14 +40,15 @@ try:
     step(b"/name:" + worker.encode() + b"\r", worker.encode())
     step(b"Y", b"1 active")
     step(b"T", b"mean headers")
-    step(b"W", b"header samples")
-    assert worker.encode() in screen.text()
+    step(b"W", "Traffic · ".encode() + worker.encode(), b"header samples")
     step(b"D", b"Local checks")
     step(b"E", b"disconnect")
     step(b"A", b"Auth proxy \xc2\xb7 alerts")
-    step(b"\x1b", b"1 active")
+    step(b"\x1b", b"Enter session", b"1 active")
     step(b"I", b"Credentials")
-    step(b"\x1b", b"active")
+    # The info screen also shows "active". Wait for the list before sending
+    # Enter so a delayed redraw cannot turn Esc followed by Enter into Alt+Enter.
+    step(b"\x1b", b"Enter session", b"1 active", worker.encode())
     step(b"\r", b"requests 1/2")
     assert worker.encode() in screen.text()
     step(b"\t\r", b"pause session")

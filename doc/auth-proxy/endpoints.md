@@ -217,3 +217,19 @@ X-Proxy-Admin-Secret: <管理secret>
 - `action` は `pause`、`resume`、`disconnect`、`revoke` のいずれかです。[操作の影響と確認方法](../commands/proxy.md#認証プロキシの状態とセッションを操作する)を参照してください。
 - 不正なクエリ、4 KiB を超える本文、項目の重複、未知の項目は 400 です。取得時に対象がなければ 404、変更時の期限切れ・世代不一致・操作拒否は 409 です。必要な相互 TLS 証明書の未登録・期限切れで変更できない場合は 422 です。
 - 応答に API キー、OAuth トークン、ワーカーの短命トークン、秘密鍵は含めません。利用枠が有効でも読み取れない場合は `metered: true` のまま `usage` を省略します。
+
+### 画面やワーカーを指定した状態取得
+
+**未リリース（main）**。`GET /admin/mode` が `scoped_status: true` を返す場合、管理ポートで `X-Oaiso-Console-Version: 2` を付けて次の指定ができます。応答の `query` は取得条件、`status` はその条件での状態です。クエリを省くと従来の全体形式を返します。
+
+| リクエスト例 | 取得する内容 |
+|---|---|
+| `GET /admin/status?view=summary` | プロキシの概要とセッション一覧 |
+| `GET /admin/status?view=traffic&container=demo` | 現在のセッションの通信量と処理中の要求 |
+| `GET /admin/status?view=alerts&container=demo` | 対象に関係する警告 |
+| `GET /admin/status?view=diagnose&container=demo` | 対象に関係する警告と診断 |
+| `GET /admin/status?view=events&container=demo&limit=20` | 対象の最新20件を古い順に表示 |
+
+- `summary` 以外では `container` を省くと全体が対象です。`events` だけに必須の `limit` は1〜256です。未知の項目や重複した指定、不正な組み合わせは400です。
+- `events` の `status.monitor.event_window` にある `first` と `last` は、ワーカーで絞る前の履歴の範囲です。履歴が空なら両方とも0です。
+- 続けて監視するには、前回の `status.started_at`（UTC の RFC 3339、秒未満の桁も維持）と `last` を `started_at` と `after` に指定します。同じ起動中なら、`limit` を超えても残っている新着分を最大256件返します。再起動後は新しい履歴から `limit` 件まで返します。

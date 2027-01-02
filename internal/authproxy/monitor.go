@@ -49,6 +49,7 @@ type Traffic struct {
 }
 
 type Monitor struct {
+	Window      *EventWindow   `json:"event_window,omitempty"`
 	Traffic     Traffic        `json:"traffic"`
 	Flights     []Flight       `json:"flights"`
 	Events      []ConsoleEvent `json:"events"`
@@ -105,14 +106,19 @@ func (t Traffic) snapshot() Traffic {
 }
 
 // snapshotLocked returns the ring in chronological order, even after wrap.
-func (m *monitor) snapshotLocked() *Monitor {
-	s := &Monitor{Traffic: m.total.snapshot(), Flights: make([]Flight, 0, len(m.flights)),
-		Events: make([]ConsoleEvent, 0, min(m.sequence, EventLimit)), Alerts: []Finding{}, Diagnostics: []Finding{}}
-	for i := m.sequence - min(m.sequence, EventLimit); i < m.sequence; i++ {
-		s.Events = append(s.Events, m.events[i%EventLimit])
+func (m *monitor) snapshotLocked(q StatusQuery) *Monitor {
+	s := &Monitor{Traffic: m.total.snapshot(), Alerts: []Finding{}, Diagnostics: []Finding{}}
+	if q.View == "" || q.View == ViewSummary || (q.View == ViewDiagnose && q.Worker == "") {
+		s.Events = make([]ConsoleEvent, 0, min(m.sequence, EventLimit))
+		for i := m.sequence - min(m.sequence, EventLimit); i < m.sequence; i++ {
+			s.Events = append(s.Events, m.events[i%EventLimit])
+		}
 	}
-	for _, f := range m.flights {
-		s.Flights = append(s.Flights, f)
+	if q.View == "" || q.View == ViewTraffic {
+		s.Flights = make([]Flight, 0, len(m.flights))
+		for _, f := range m.flights {
+			s.Flights = append(s.Flights, f)
+		}
 	}
 	return s
 }

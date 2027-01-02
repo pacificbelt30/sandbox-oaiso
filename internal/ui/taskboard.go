@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"reflect"
 	"strings"
 	"time"
 
@@ -22,15 +23,17 @@ type taskBoardPage struct {
 	detail, footer *tview.TextView
 	tasks          []taskboard.Task
 	busy           bool
+	autoCancel     context.CancelFunc
+	autoError      bool
 	back           func()
 }
 
 func RunTaskBoard(service *taskboard.Service) error {
 	app := tview.NewApplication()
 	board := newTaskBoardPage(app, service, app.Stop)
-	done := make(chan struct{})
-	defer close(done)
-	board.start(done)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	board.start(ctx)
 	app.SetRoot(board.pages, true)
 	return runTerminal(app)
 }
@@ -160,6 +163,9 @@ func (b *taskBoardPage) load() {
 		b.footer.SetText(tview.Escape(err.Error()))
 		return
 	}
+	b.render(list)
+}
+func (b *taskBoardPage) render(list []taskboard.Task) {
 	selected := ""
 	row, _ := b.table.GetSelection()
 	if row > 0 && row <= len(b.tasks) {
@@ -190,6 +196,10 @@ func (b *taskBoardPage) load() {
 	} else {
 		b.detail.SetText("No tasks. Press N to create one. New attempts start from committed HEAD; uncommitted project changes are preserved.")
 	}
+	b.showKeys()
+}
+func (b *taskBoardPage) showKeys() {
+	b.autoError = false
 	b.footer.SetText("[yellow]N[-] new  [yellow]R[-] run/retry  [yellow]S[-] stop  [yellow]C[-] connect  [yellow]T[-] test  [yellow]V[-] review  [yellow]G[-] sync  [yellow]Tab[-] details  [yellow]Q/Esc[-] back")
 }
 func (b *taskBoardPage) home() { b.pages.SwitchToPage("board"); b.app.SetFocus(b.table); b.load() }
@@ -199,6 +209,9 @@ func (b *taskBoardPage) work(fn func(context.Context) error) {
 func (b *taskBoardPage) workResult(fn func(context.Context) (func(), error)) {
 	if b.busy {
 		return
+	}
+	if b.autoCancel != nil {
+		b.autoCancel()
 	}
 	b.busy = true
 	b.footer.SetText("Working…")
@@ -470,15 +483,11 @@ func (b *taskBoardPage) plan(t taskboard.Task, r taskboard.Review, selection tas
 }
 
 // Poll only unfinished work. Lifecycle operations remain serialized by Service.
-func (b *taskBoardPage) start(done <-chan struct{}) {
-	closed := make(chan struct{})
+func (b *taskBoardPage) start(parent context.Context) {
+	ctx, cancel := context.WithCancel(parent)
 	previousBack := b.back
 	b.back = func() {
-		select {
-		case <-closed:
-		default:
-			close(closed)
-		}
+		cancel()
 		previousBack()
 	}
 	go func() {
@@ -486,36 +495,74 @@ func (b *taskBoardPage) start(done <-chan struct{}) {
 		defer ticker.Stop()
 		for {
 			select {
-			case <-done:
-				return
-			case <-closed:
+			case <-ctx.Done():
 				return
 			case <-ticker.C:
-				b.app.QueueUpdateDraw(func() {
-					page, _ := b.pages.GetFrontPage()
-					if b.busy || page != "board" {
-						return
-					}
-					var ids []string
-					for _, t := range b.tasks {
-						a, ok := taskboard.Current(t)
-						if ok && (t.State == "running" || t.State == "launching" || t.State == "unknown" || a.TestState == "running" || a.TestState == "launching" || a.TestState == "unknown") {
-							ids = append(ids, t.ID)
-						}
-					}
-					if len(ids) == 0 {
-						return
-					}
-					b.work(func(ctx context.Context) error {
-						for _, id := range ids {
-							if _, err := b.service.Sync(ctx, id); err != nil {
-								return err
-							}
-						}
-						return nil
-					})
-				})
+				b.app.QueueUpdate(func() { b.poll(ctx) })
 			}
 		}
 	}()
+}
+
+// Only the UI loop touches the page. One background poll may be outstanding;
+// manual work takes priority and invalidates any pending result.
+func (b *taskBoardPage) poll(parent context.Context) {
+	page, _ := b.pages.GetFrontPage()
+	if parent.Err() != nil || b.busy || b.autoCancel != nil || page != "board" {
+		return
+	}
+	var ids []string
+	for _, t := range b.tasks {
+		a, ok := taskboard.Current(t)
+		if ok && (unfinished(t.State) || unfinished(a.TestState)) {
+			ids = append(ids, t.ID)
+		}
+	}
+	if len(ids) == 0 {
+		return
+	}
+	ctx, cancel := context.WithTimeout(parent, 10*time.Minute)
+	b.autoCancel = cancel
+	go func() {
+		defer cancel()
+		var firstErr error
+		for _, id := range ids {
+			if ctx.Err() != nil {
+				break
+			}
+			if _, err := b.service.Sync(ctx, id); err != nil && firstErr == nil {
+				firstErr = fmt.Errorf("task %s: %w", id, err)
+			}
+		}
+		if parent.Err() != nil {
+			return
+		}
+		list, err := b.service.Store.List()
+		b.app.QueueUpdateDraw(func() {
+			b.autoCancel = nil
+			page, _ := b.pages.GetFrontPage()
+			if ctx.Err() == context.Canceled || b.busy || page != "board" {
+				return
+			}
+			if err == nil && !reflect.DeepEqual(b.tasks, list) {
+				b.render(list)
+			}
+			if err == nil {
+				err = firstErr
+			}
+			if err == nil {
+				err = ctx.Err()
+			}
+			if err != nil {
+				b.autoError = true
+				b.footer.SetText("[red]Auto sync: " + tview.Escape(err.Error()) + "[-] · G retry · Q/Esc back")
+			} else if b.autoError {
+				b.showKeys()
+			}
+		})
+	}()
+}
+
+func unfinished(state string) bool {
+	return state == "running" || state == "launching" || state == "unknown"
 }

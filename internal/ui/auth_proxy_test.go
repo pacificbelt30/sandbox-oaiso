@@ -3,6 +3,7 @@ package ui
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -80,17 +81,28 @@ func TestAuthProxyPanelReviewsOneSessionAndRejectsReplacements(t *testing.T) {
 	}
 	dialog := func(want, contains string) {
 		t.Helper()
-		update(func() {
-			name, page := d.pages.GetFrontPage()
-			if name != want {
-				t.Errorf("want %s, got %s", want, name)
+		deadline := time.Now().Add(5 * time.Second)
+		for {
+			var matched bool
+			update(func() {
+				name, page := d.pages.GetFrontPage()
+				if name != want {
+					return
+				}
+				text := page.(*tview.Flex).GetItem(0).(*tview.TextView).GetText(false)
+				if strings.Contains(text, "synthetic-key") {
+					t.Error("credential in dialog")
+				}
+				matched = strings.Contains(text, contains) && !strings.Contains(text, "loading…")
+			})
+			if matched {
 				return
 			}
-			text := page.(*tview.Flex).GetItem(0).(*tview.TextView).GetText(false)
-			if !strings.Contains(text, contains) || strings.Contains(text, "synthetic-key") {
-				t.Errorf("unexpected %s content", name)
+			if time.Now().After(deadline) {
+				t.Fatalf("did not receive %q content in %s", contains, want)
 			}
-		})
+			time.Sleep(time.Millisecond)
+		}
 	}
 	enter := func() { key(tcell.KeyEnter, 0) }
 	tab := func() { key(tcell.KeyTab, 0) }
@@ -209,4 +221,35 @@ func TestAuthProxySessionControlsFitNarrowTerminals(t *testing.T) {
 	session.State = authproxy.SessionPaused
 	panel.sessionPage(nil, authproxy.SessionDetail{Session: session})
 	check(1, "Worker")
+}
+
+func TestAuthMonitorMergesOnlyRetainedEvents(t *testing.T) {
+	d, _, _ := testDesktop(t)
+	panel := &authProxyPanel{d: d, list: tview.NewList(), refresh: func() {}}
+	panel.openMonitor("events")
+	s := authproxy.ProxyStatus{StartedAt: time.Now().UTC(), ObservedAt: time.Now().UTC(), Monitor: &authproxy.Monitor{}}
+	send := func(first, last uint64, ids []uint64, want string) {
+		t.Helper()
+		s.Monitor.Window = &authproxy.EventWindow{First: first, Last: last}
+		s.Monitor.Events = nil
+		for _, id := range ids {
+			s.Monitor.Events = append(s.Monitor.Events, authproxy.ConsoleEvent{Sequence: id, Action: "issue"})
+		}
+		panel.renderMonitor(s, nil)
+		var seqs []string
+		for _, e := range panel.monitor.events {
+			seqs = append(seqs, fmt.Sprint(e.Sequence))
+		}
+		q := panel.query.Load()
+		if strings.Join(seqs, ",") != want || q.After != last || !q.StartedAt.Equal(s.StartedAt) {
+			t.Fatal("incorrect visible history", seqs, q)
+		}
+	}
+	send(1, 2, []uint64{1, 2}, "1,2")
+	send(1, 2, nil, "1,2")
+	send(2, 257, []uint64{257}, "2,257")
+	send(258, 513, nil, "")
+	send(259, 514, []uint64{514}, "514")
+	s.StartedAt = s.StartedAt.Add(time.Hour)
+	send(1, 1, []uint64{1}, "1")
 }

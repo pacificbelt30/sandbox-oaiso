@@ -26,6 +26,17 @@ func (b *limitedBuffer) Write(p []byte) (int, error) {
 	}
 	return b.Buffer.Write(p)
 }
+
+// os/exec can use ReaderFrom instead of Write. Read directly into the
+// buffer but never let the embedded ReadFrom bypass the byte limit.
+func (b *limitedBuffer) ReadFrom(src io.Reader) (int64, error) {
+	n, err := b.Buffer.ReadFrom(io.LimitReader(src, int64(b.max-b.Len())+1))
+	if b.Len() > b.max {
+		b.Truncate(b.max)
+		return n, fmt.Errorf("git output exceeds size limit")
+	}
+	return n, err
+}
 func gitEnv(extra []string) []string {
 	var env []string
 	for _, v := range os.Environ() {
@@ -36,6 +47,9 @@ func gitEnv(extra []string) []string {
 	return append(append(env, "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null", "GIT_TERMINAL_PROMPT=0"), extra...)
 }
 func gitCommand(ctx context.Context, dir, gitdir string, extra []string, input io.Reader, args ...string) ([]byte, error) {
+	return gitCommandLimit(ctx, dir, gitdir, extra, input, MaxPatch, args...)
+}
+func gitCommandLimit(ctx context.Context, dir, gitdir string, extra []string, input io.Reader, limit int, args ...string) ([]byte, error) {
 	prefix := []string{"--no-pager", "--literal-pathspecs", "-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", "-c", "core.untrackedCache=false", "-c", "core.autocrlf=false", "-c", "core.attributesFile=/dev/null", "-c", "core.quotePath=true"}
 	if gitdir != "" {
 		prefix = append(prefix, "--git-dir="+gitdir, "--work-tree="+dir)
@@ -44,7 +58,7 @@ func gitCommand(ctx context.Context, dir, gitdir string, extra []string, input i
 	c.Dir = dir
 	c.Env = gitEnv(extra)
 	c.Stdin = input
-	out := &limitedBuffer{max: MaxPatch}
+	out := &limitedBuffer{max: limit}
 	stderr := &limitedBuffer{max: 64 << 10}
 	c.Stdout = out
 	c.Stderr = stderr
@@ -137,6 +151,9 @@ func filterOptions(ctx context.Context, root, gitdir, common string) ([]string, 
 	return args, nil
 }
 func (r Repository) run(ctx context.Context, env []string, in io.Reader, args ...string) ([]byte, error) {
+	return r.runLimit(ctx, env, in, MaxPatch, args...)
+}
+func (r Repository) runLimit(ctx context.Context, env []string, in io.Reader, limit int, args ...string) ([]byte, error) {
 	if e := r.authorize(); e != nil {
 		return nil, e
 	}
@@ -144,7 +161,7 @@ func (r Repository) run(ctx context.Context, env []string, in io.Reader, args ..
 	if e != nil {
 		return nil, e
 	}
-	return gitCommand(ctx, r.Root, r.GitDir, append(env, "GIT_COMMON_DIR="+r.Common), in, append(filters, args...)...)
+	return gitCommandLimit(ctx, r.Root, r.GitDir, append(env, "GIT_COMMON_DIR="+r.Common), in, limit, append(filters, args...)...)
 }
 func PrepareWorkspace(ctx context.Context, t Task, a Attempt) (string, error) {
 	r := Repository{Root: t.Spec.Project, GitDir: t.GitDir, Common: t.Common}

@@ -219,3 +219,15 @@ func (m *Monitor) sortFindings() {
 	// Keep critical conditions visible first. Session iteration order is stable.
 	slices.SortStableFunc(m.Alerts, func(a, b Finding) int { return strings.Compare(a.Level, b.Level) })
 }
+
+// FilterFindings selects worker and applicable provider findings without changing the observation.
+func FilterFindings(findings []Finding, name, provider string) []Finding {
+	results := []Finding{}
+	for _, f := range findings {
+		// Unattributed failures are deliberately never assigned to a worker.
+		if name == "" || f.Container == name || f.Provider != "" && (provider == "any" || provider == f.Provider) || f.Code == "credentials_revoked" || f.Code == "no_credentials" {
+			results = append(results, f)
+		}
+	}
+	return results
+}

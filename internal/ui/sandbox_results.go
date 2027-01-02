@@ -12,7 +12,7 @@ import (
 
 func (d *sandboxDesktop) changes(worker sandbox.Worker) { d.changeSummary(worker, false) }
 func (d *sandboxDesktop) changeSummary(worker sandbox.Worker, launch bool) {
-	if d.backend.Changes == nil || d.backend.Artifacts == nil {
+	if d.backend.Artifacts == nil || (launch && d.backend.Compare == nil) || (!launch && d.backend.Changes == nil) {
 		d.message("Workspace results are unavailable.")
 		return
 	}
@@ -27,17 +27,33 @@ func (d *sandboxDesktop) changeSummary(worker sandbox.Worker, launch bool) {
 	d.read("Reading workspace changes", func(ctx context.Context) (func(), error) {
 		gitWorkspace := true
 		if d.backend.ManagedInfo != nil {
-			info, e := d.backend.ManagedInfo(ctx, worker.ID)
-			gitWorkspace = e == nil && info == nil
-		}
-		text, err := d.backend.Changes(ctx, worker.ID)
-		if launch {
-			var comparison sandboxux.Comparison
-			comparison, err = d.backend.Compare(ctx, worker.ID, true)
-			text = "Comparison against launch commit " + comparison.Base + "\nIncludes committed and uncommitted changes; untracked paths listed.\n"
-			for _, f := range comparison.Files {
-				text += f.Status + " " + f.Path + "\n"
+			info, err := d.backend.ManagedInfo(ctx, worker.ID)
+			if err != nil {
+				return nil, err
 			}
+			gitWorkspace = info == nil
+		}
+		var text string
+		var err error
+		switch {
+		case !gitWorkspace:
+			if launch || d.backend.ManagedDiff == nil {
+				return nil, fmt.Errorf("managed workspaces require comparison against the initial import")
+			}
+			text, err = d.backend.ManagedDiff(ctx, worker.ID)
+		case launch:
+			comparison, e := d.backend.Compare(ctx, worker.ID, true)
+			if e != nil {
+				return nil, e
+			}
+			var summary strings.Builder
+			fmt.Fprintf(&summary, "Comparison against launch commit %s\nIncludes committed and uncommitted changes; untracked paths listed.\n", comparison.Base)
+			for _, f := range comparison.Files {
+				fmt.Fprintf(&summary, "%s %s\n", f.Status, f.Path)
+			}
+			text = summary.String()
+		default:
+			text, err = d.backend.Changes(ctx, worker.ID)
 		}
 		// Export still works for non-Git workspaces only when the artifact backend
 		// supports their plan; a failed diff is not presented as a clean tree.
