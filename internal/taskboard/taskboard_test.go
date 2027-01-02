@@ -11,7 +11,7 @@ import (
 	"testing"
 )
 
-func gitTest(t *testing.T, dir string, args ...string) string {
+func gitTest(t testing.TB, dir string, args ...string) string {
 	t.Helper()
 	c := exec.Command("git", args...)
 	c.Dir = dir
@@ -22,7 +22,7 @@ func gitTest(t *testing.T, dir string, args ...string) string {
 	}
 	return strings.TrimSpace(string(b))
 }
-func writeTest(t *testing.T, p, s string) {
+func writeTest(t testing.TB, p, s string) {
 	t.Helper()
 	if e := os.WriteFile(p, []byte(s), 0600); e != nil {
 		t.Fatal(e)

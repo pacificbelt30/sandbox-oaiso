@@ -261,14 +261,14 @@ func TestSupervisorSelectsOnlyExplicitIDsAndStopsOnCancel(t *testing.T) {
 type changeFixture struct{ large bool }
 
 func (c changeFixture) ExecWithOptions(_ context.Context, _ string, o sandbox.ExecOptions) (int64, error) {
-	if o.WorkingDir != "/workspace" || o.Argv[0] != "git" {
+	if o.WorkingDir != "/workspace" || o.Argv[0] != "/bin/sh" {
 		return 0, errors.New("unsafe execution")
 	}
 	if c.large {
 		_, err := io.Copy(o.Stdout, io.LimitReader(zeroReader{}, 257<<10))
 		return 0, err
 	}
-	_, err := io.WriteString(o.Stdout, "[red]literal\n日本語")
+	_, err := io.WriteString(o.Stdout, "[red]literal\n日本語\x00diff\x00")
 	return 0, err
 }
 func TestChangesUseBoundedGuestExecution(t *testing.T) {

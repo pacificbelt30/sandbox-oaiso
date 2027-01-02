@@ -175,7 +175,7 @@ func Capture(ctx context.Context, t Task) (Review, error) {
 	}
 	sort.Strings(names)
 	review := Review{Version: 1, Task: t.ID, Attempt: a.Number, Source: head, Changes: []Change{}, Excluded: []string{}}
-	total := 0
+	var tracked, untracked []string
 	fs, e := os.OpenRoot(a.Workspace)
 	if e != nil {
 		return review, e
@@ -197,56 +197,32 @@ func Capture(ctx context.Context, t Task) (Review, error) {
 				return review, fmt.Errorf("review file is unsupported or oversized: %s", name)
 			}
 		}
-		var patch []byte
 		if statuses[name] == "?" {
-			// git diff --no-index returns 1 when a difference exists.
-			filters, e := filterOptions(ctx, r.Root, r.GitDir, r.Common)
-			if e != nil {
-				return review, e
-			}
-			var runErr error
-			patch, runErr = gitDiffNew(ctx, r, filters, name)
-			if runErr != nil {
-				return review, runErr
-			}
+			untracked = append(untracked, name)
 		} else {
-			patch, e = r.run(ctx, nil, nil, "diff", "--binary", "--full-index", "--no-renames", "--no-ext-diff", "--no-textconv", t.Base, "--", name)
-			if e != nil {
-				return review, e
-			}
+			tracked = append(tracked, name)
 		}
-		total += len(patch)
-		if total > MaxPatch {
-			return review, fmt.Errorf("review exceeds 32 MiB")
+	}
+	patches, e := reviewPatches(ctx, r, t.Base, tracked, untracked)
+	if e != nil {
+		return review, e
+	}
+	// Git may order output using diff.orderFile. Freeze in the same sorted
+	// order as the original per-path capture, including interleaved new files.
+	for _, name := range names {
+		patch, ok := patches[name]
+		if !ok {
+			continue
 		}
-		c, e := parseChange(name, statuses[name], string(patch))
+		c, e := parseChange(name, statuses[name], patch)
 		if e != nil {
 			return review, e
 		}
-		if len(patch) > 0 {
-			review.Changes = append(review.Changes, c)
-		}
+		review.Changes = append(review.Changes, c)
 	}
 	canonical, _ := json.Marshal(review)
 	review.ID = digestText(canonical)
 	return review, nil
-}
-func gitDiffNew(ctx context.Context, r Repository, filters []string, name string) ([]byte, error) {
-	// Use a throwaway index to stage the new file without modifying the real
-	// index, then diff the resulting blob through the normal Git patch format.
-	p, cleanup, e := temporaryIndex()
-	if e != nil {
-		return nil, e
-	}
-	defer cleanup()
-	env := []string{"GIT_INDEX_FILE=" + p}
-	if _, e = r.run(ctx, env, nil, "read-tree", "--empty"); e != nil {
-		return nil, e
-	}
-	if _, e = r.run(ctx, env, nil, "add", "--", name); e != nil {
-		return nil, e
-	}
-	return r.run(ctx, env, nil, "diff", "--cached", "--binary", "--full-index", "--no-ext-diff", "--no-textconv", "--", name)
 }
 func SelectedPatch(r Review, selection Selection) ([]byte, error) {
 	if len(selection) == 0 {

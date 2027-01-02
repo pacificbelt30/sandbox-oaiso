@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"time"
 )
@@ -204,10 +205,11 @@ func (s *Service) sync(ctx context.Context, id string) (Task, error) {
 		testReleased = true
 	}
 	return s.Store.Update(id, func(v *Task) error {
-		p := &v.Attempts[len(v.Attempts)-1]
-		if p.Number != a.Number {
+		current, ok := Current(*v)
+		if !ok || v.State != t.State || !reflect.DeepEqual(current, a) {
 			return fmt.Errorf("attempt changed; reload")
 		}
+		p := &v.Attempts[len(v.Attempts)-1]
 		p.Released, p.TestReleased = released, testReleased
 		p.State = newState
 		if state.Found {

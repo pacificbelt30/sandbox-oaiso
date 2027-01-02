@@ -7,6 +7,58 @@
 
 ## How the optimizations work
 
+### Task sync, Git comparisons and auth proxy monitoring
+
+**Unreleased (main)**. These changes preserve the existing task ledger and CLI output formats.
+
+- The [task board](guides/tasks.md) checks active attempts and tests every three seconds. One automatic sync runs at a time. Manual actions take priority. Under the lock, the store verifies the ledger revision and compares the task. Unchanged records skip JSON encoding and saving. Changes still use `fsync` on the temporary file and directory.
+- [Git comparisons](guides/sandbox-ui.md#compare-with-launch-and-review-individual-files) use one guest Exec apiece for the summary and the list of changes, down from two each. Switching to `Since launch` skips the redundant HEAD summary, reducing the total from four to one. Git runs inside the VM.
+- Task review validates the paths and requests tracked and untracked patches in separate batches with a bounded argument size. It matches Git's output by path and computes review and hunk IDs in the original order, even if Git emits files in a different order.
+- [Auth proxy monitoring](commands/proxy.md#investigate-traffic-and-authentication) requests the selected view and worker from compatible proxies. Subsequent event polls fetch new records from the previous position. `oaiso proxy status --json` still fetches the full snapshot.
+
+#### Before and after
+
+On 2027-01-01 we compared against `34685ac` on a Core i5-8500 host with Linux amd64, four CPUs, Go 1.27.3 and Git 2.53.0. We alternated the execution order and compared medians. Each percentage measures elapsed time saved for that row. Measurements exclude VM startup, terminal rendering, AI responses and overall task duration.
+
+| Operation and conditions | Before | After | Time saved |
+|---|---:|---:|---:|
+| Sync and list on ext4, 8 of 128 tasks running, unchanged | 637.30 ms | 27.55 ms | 95.7% |
+| Sync and list on ext4, 8 of 512 tasks running, unchanged | 828.61 ms | 107.76 ms | 87.0% |
+| Capture a review, 32 tracked files | 118.62 ms | 17.40 ms | 85.3% |
+| Capture a review, 128 tracked files | 450.32 ms | 33.05 ms | 92.7% |
+| Capture a review, 128 untracked files | 1,376.83 ms | 37.60 ms | 97.3% |
+| `proxy traffic`, one of 256 sessions | 19.77 ms | 14.50 ms | 26.6% |
+| `proxy traffic`, one of 1,024 sessions | 31.26 ms | 14.67 ms | 53.1% |
+| `proxy events`, latest 20 events with 256 sessions | 19.66 ms | 14.32 ms | 27.1% |
+
+- For each ledger size we held worker states constant and timed 16 rounds of eight syncs and one list read per version. With 512 tasks, each round went from eight ledger saves to zero. Logical writes by the process (`wchar` in `/proc/self/io`) fell from about 4.19 MB to zero. The ledger itself remained about 524 KB. Storage latency mattered. The middle eight observations ranged from 712 to 1,136 ms before the change and 107 to 108 ms after it.
+- Review capture used tmpfs with eight runs per case. For 128 files, Go allocations per operation fell from 7.53 MB to 1.16 MB for tracked files and from 23.36 MB to 1.26 MB for untracked files. With one tracked file, time changed little (12.80 ms to 12.56 ms) and allocated bytes increased by about 0.7%.
+- With a local proxy and 256 retained events, we timed 24 runs of each CLI command with `--json` from process startup to exit. Fetching traffic for one of 256 sessions reduced the admin API response body from about 141 KB to 1.12 KB (99.2%). An event poll with no new events returned about 0.76 KB. With a single session and one event, `traffic` took almost the same time (14.96 ms to 14.95 ms).
+
+#### Repeating the measurements on Kata
+
+We created two disposable nodes on the same host in separate runs, each with a `compact` worker and networking disabled. After warm-up we measured each version 12 times for sync and 10 times per Git operation on each node. The dedicated XFS volume was 24 GiB for the first run and 27 GiB for the second.
+
+| Operation | Run 1 before → after | Saved | Run 2 before → after | Saved |
+|---|---:|---:|---:|---:|
+| Sync and list, 1 of 512 tasks running, unchanged | 146.67 → 33.01 ms | 77.5% | 82.01 → 21.33 ms | 74.0% |
+| Git change summary | 3.74 → 2.78 s | 25.6% | 3.67 → 2.57 s | 29.9% |
+| Git list of changed files | 3.00 → 1.85 s | 38.5% | 2.98 → 1.91 s | 35.8% |
+| Load and format `Since launch` | 7.04 → 1.79 s | 74.5% | 6.62 → 1.87 s | 71.7% |
+
+The shared workspace had 16 modified tracked files and one new untracked file. `Since launch` includes checking the workspace type, resolving the launch commit, fetching the list and formatting it. This overlaps the other two Git operations, so the savings cannot be added together.
+
+#### Running the microbenchmarks
+
+Run these from the repository root without a VM. The ledger uses the filesystem hosting `TMPDIR`. The proxy benchmark measures admin API processing and JSON response bytes with 256 sessions and 256 retained events. It excludes CLI startup and network transit. On the same proxy, the median of six runs was 645 µs for a full snapshot and 8.35 µs for one worker's traffic. Go allocations per operation were about 327 KB and 4.28 KB respectively.
+
+```bash
+GOMAXPROCS=4 go test -p 1 ./internal/taskboard -run '^$' \
+  -bench '^(BenchmarkTaskSyncUnchanged|BenchmarkReviewCapture)$' -benchmem -benchtime=1x -count=8
+GOMAXPROCS=4 go test -p 1 ./internal/authproxy -run '^$' \
+  -bench '^BenchmarkProxyStatus$' -benchmem -benchtime=250ms -count=6
+```
+
 ### Managed workspace copies and task storage
 
 - Available on **unreleased main**. Copy review and transfer read each open file's metadata once and reuse a read buffer within each operation. Transfer still reopens each file and checks it against the reviewed SHA-256.

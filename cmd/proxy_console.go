@@ -112,7 +112,12 @@ func newProxyConsoleCommand(use, short string) *cobra.Command {
 		case "console":
 			return proxyconsole.Run(ctx, client, cmd.InOrStdin(), out)
 		case "status":
-			status, err := client.ProxyStatus(ctx)
+			var status authproxy.ProxyStatus
+			if asJSON {
+				status, err = client.ProxyStatus(ctx)
+			} else {
+				status, err = authproxy.ReadStatus(ctx, client, authproxy.StatusQuery{View: authproxy.ViewSummary})
+			}
 			if err != nil {
 				return err
 			}

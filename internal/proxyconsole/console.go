@@ -54,7 +54,7 @@ help / exit         Show commands or leave the console`
 
 // Run reads a small fixed command set. Input is never passed to a shell.
 func Run(ctx context.Context, client authproxy.ConsoleService, in io.Reader, out io.Writer) error {
-	status, err := client.ProxyStatus(ctx)
+	status, err := authproxy.ReadStatus(ctx, client, authproxy.StatusQuery{View: authproxy.ViewSummary})
 	if err != nil {
 		return err
 	}
@@ -81,7 +81,7 @@ func Run(ctx context.Context, client authproxy.ConsoleService, in io.Reader, out
 		case "help", "?":
 			_, err = fmt.Fprintln(out, help)
 		case "status", "list":
-			status, err = client.ProxyStatus(ctx)
+			status, err = authproxy.ReadStatus(ctx, client, authproxy.StatusQuery{View: authproxy.ViewSummary})
 			if err == nil {
 				if line == "status" {
 					_, err = fmt.Fprintln(out, Overview(status))

@@ -83,7 +83,7 @@ func TestConsoleProjectionAndAdminBoundary(t *testing.T) {
 	if _, err = client.InspectSession(ctx, "already-expired"); err == nil {
 		t.Fatal("expired record visible before collection")
 	}
-	for _, path := range []string{"/admin/status", "/admin/session?container=a%2Bworker%26part%3D2"} {
+	for _, path := range []string{"/admin/status", "/admin/status?view=traffic&container=a%2Bworker%26part%3D2", "/admin/status?view=events&limit=1", "/admin/session?container=a%2Bworker%26part%3D2"} {
 		for _, check := range []struct {
 			origin, secret string
 			code           int
@@ -95,6 +95,9 @@ func TestConsoleProjectionAndAdminBoundary(t *testing.T) {
 		} {
 			req, _ := http.NewRequestWithContext(ctx, "GET", check.origin+path, nil)
 			req.Header.Set("X-Proxy-Admin-Secret", check.secret)
+			if strings.Contains(path, "view=") {
+				req.Header.Set(consoleVersionHeader, "2")
+			}
 			resp, err := http.DefaultClient.Do(req)
 			if err != nil {
 				t.Fatal(err)

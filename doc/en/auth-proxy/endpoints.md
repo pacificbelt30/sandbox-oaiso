@@ -192,3 +192,19 @@ Replace `container` and `revision` in this example with the values you reviewed.
 - Set `action` to `pause`, `resume`, `disconnect` or `revoke`. See [effects and verification](../commands/proxy.md#inspect-and-control-auth-proxy-sessions).
 - Invalid session queries, bodies over 4 KiB, duplicate members or unknown fields return 400. Missing sessions return 404 on lookup. Expired sessions, stale revisions and refused actions return 409 on change. A missing or expired required mTLS binding returns 422 for changes that require it.
 - Responses omit API keys, OAuth and worker tokens, and private keys. If usage counters cannot be read, the session keeps `metered: true` and omits `usage`.
+
+### Request status by view or worker
+
+**Unreleased (main)**. When `GET /admin/mode` returns `scoped_status: true`, use `X-Oaiso-Console-Version: 2` on the admin listener for the queries below. The response contains the requested criteria in `query` and the selected data in `status`. Omitting the query returns the original full snapshot.
+
+| Example request | Result |
+|---|---|
+| `GET /admin/status?view=summary` | Proxy overview and session list |
+| `GET /admin/status?view=traffic&container=demo` | Traffic and in-flight requests for the current session |
+| `GET /admin/status?view=alerts&container=demo` | Applicable alerts |
+| `GET /admin/status?view=diagnose&container=demo` | Applicable alerts and diagnostics |
+| `GET /admin/status?view=events&container=demo&limit=20` | Latest 20 matching events, oldest first |
+
+- All views except `summary` support an optional `container` filter. Only `events` takes `limit`, which must be 1 to 256. Unknown fields, duplicates and invalid combinations return 400.
+- For `events`, `first` and `last` in `status.monitor.event_window` describe retained history before filtering by worker. Both are zero for an empty history.
+- To follow events, send the previous `status.started_at` (UTC RFC 3339 with fractional seconds preserved) and `last` as `started_at` and `after`. Within the same process, the proxy returns up to 256 retained new events even if that exceeds `limit`. After a restart it returns up to `limit` events from the new history.

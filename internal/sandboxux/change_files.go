@@ -33,7 +33,7 @@ func validChangeBase(base string) bool {
 func runChangeGit(ctx context.Context, guest ChangeExecutor, id string, args ...string) (string, error) {
 	var out, stderr bytes.Buffer
 	argv := append([]string{"git", "--literal-pathspecs", "--no-pager", "-c", "core.fsmonitor=false", "-c", "color.ui=false"}, args...)
-	code, err := guest.ExecWithOptions(ctx, id, sandbox.ExecOptions{Argv: argv, WorkingDir: "/workspace", Stdout: &LimitedWriter{Writer: &out, Remaining: 256 << 10}, Stderr: &LimitedWriter{Writer: &stderr, Remaining: 64 << 10}})
+	code, err := guest.ExecWithOptions(ctx, id, sandbox.ExecOptions{Argv: argv, WorkingDir: "/workspace", Stdout: &LimitedWriter{Writer: &out, Remaining: changeLimit}, Stderr: &LimitedWriter{Writer: &stderr, Remaining: 64 << 10}})
 	if err != nil {
 		return "", err
 	}
@@ -48,7 +48,7 @@ func CompareWorkspace(ctx context.Context, guest ChangeExecutor, id, base string
 	if !validChangeBase(base) {
 		return result, fmt.Errorf("invalid comparison reference")
 	}
-	raw, err := runChangeGit(ctx, guest, id, "diff", "--no-ext-diff", "--no-textconv", "--no-renames", "--name-status", "-z", base, "--")
+	raw, untracked, err := changePair(ctx, guest, id, base)
 	if err != nil {
 		return result, err
 	}
@@ -70,12 +70,8 @@ func CompareWorkspace(ctx context.Context, guest ChangeExecutor, id, base string
 			result.Files = append(result.Files, FileChange{Path: parts[i+1], Status: parts[i]})
 		}
 	}
-	raw, err = runChangeGit(ctx, guest, id, "ls-files", "--others", "--exclude-standard", "-z")
-	if err != nil {
-		return result, err
-	}
-	if raw != "" {
-		for _, name := range strings.Split(strings.TrimSuffix(raw, "\x00"), "\x00") {
+	if untracked != "" {
+		for _, name := range strings.Split(strings.TrimSuffix(untracked, "\x00"), "\x00") {
 			if ArtifactPath(name) != nil {
 				continue
 			}

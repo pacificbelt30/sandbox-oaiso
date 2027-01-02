@@ -10,10 +10,10 @@ import (
 )
 
 const (
-	Traffic           = "traffic"
-	Diagnose          = "diagnose"
-	Alerts            = "alerts"
-	Events            = "events"
+	Traffic           = authproxy.ViewTraffic
+	Diagnose          = authproxy.ViewDiagnose
+	Alerts            = authproxy.ViewAlerts
+	Events            = authproxy.ViewEvents
 	DefaultEventLimit = 20
 )
 
@@ -97,25 +97,14 @@ func NewReport(s authproxy.ProxyStatus, view, name string, limit int) (Report, e
 		}
 		r.Events = r.Events[max(0, len(r.Events)-limit):]
 	case Diagnose, Alerts:
-		r.Alerts = filterFindings(m.Alerts, name, worker.Provider)
+		r.Alerts = authproxy.FilterFindings(m.Alerts, name, worker.Provider)
 		if view == Diagnose {
-			r.Diagnostics = filterFindings(m.Diagnostics, name, worker.Provider)
+			r.Diagnostics = authproxy.FilterFindings(m.Diagnostics, name, worker.Provider)
 		}
 	default:
 		return r, fmt.Errorf("unknown monitor view")
 	}
 	return r, nil
-}
-
-func filterFindings(findings []authproxy.Finding, name, provider string) []authproxy.Finding {
-	results := []authproxy.Finding{}
-	for _, f := range findings {
-		// Unattributed failures are deliberately never assigned to a worker.
-		if name == "" || f.Container == name || f.Provider != "" && (provider == "any" || provider == f.Provider) || f.Code == "credentials_revoked" || f.Code == "no_credentials" {
-			results = append(results, f)
-		}
-	}
-	return results
 }
 
 func trafficLine(t authproxy.Traffic) string {
@@ -143,13 +132,17 @@ func writeFindings(b *strings.Builder, findings []authproxy.Finding) {
 	}
 }
 
-func (r Report) String() string {
-	var b strings.Builder
+func (r Report) Title() string {
 	title := map[string]string{Traffic: "Traffic", Events: "Events", Alerts: "Alerts", Diagnose: "Diagnostics"}[r.View]
 	if r.Worker != "" {
 		title += " · " + Text(r.Worker)
 	}
-	fmt.Fprintf(&b, "%s  %s", title, timestamp(r.ObservedAt))
+	return title
+}
+
+func (r Report) String() string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "%s  %s", r.Title(), timestamp(r.ObservedAt))
 	switch r.View {
 	case Traffic:
 		t := r.Traffic

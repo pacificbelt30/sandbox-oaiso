@@ -92,6 +92,7 @@ oaiso proxy events demo --limit 10 --watch --json
 ```
 
 - All four commands follow `oaiso proxy` and accept an optional worker name, `--watch` and `--json`. Combining the flags prints one JSON object per update. Reading a report succeeds even if there are warnings. These checks send no notifications and do not refresh credentials.
+- With a compatible auth proxy, the CLI and TUI request the selected view and worker and fetch only new events on subsequent polls. Older proxies with session control return a full snapshot for local filtering. `oaiso proxy status --json` still returns the full snapshot.
 - Proxy totals cover AI and credential broker requests since startup, including authentication denials. Per-worker counts cover the current authenticated session. Error rate counts HTTP 400 and higher and transfer failures divided by completed requests. Canceled requests count as completed and have a separate counter.
 - Mean latency spans authentication success to response headers or the WebSocket upgrade result, including local denials. The proxy tracks elapsed time for up to 64 active requests and counts all in-flight requests.
 - The proxy keeps the latest 256 events in memory. `--limit` (`-n`) sets the initial count after filtering, from 1 through 256, default 20. Worker history includes retired and reissued sessions with the same name. Watch reports overwritten proxy events in `missed_events` and a new process in `restarted`.

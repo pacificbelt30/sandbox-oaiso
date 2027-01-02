@@ -156,3 +156,134 @@ func TestTaskPasteLFAndCRLFWithoutChangingCtrlJShortcut(t *testing.T) {
 		}
 	}
 }
+
+type boardRuntime struct {
+	taskboard.Runtime
+	inspect func(context.Context, string) (taskboard.RuntimeState, error)
+}
+
+func (r boardRuntime) Inspect(ctx context.Context, name string) (taskboard.RuntimeState, error) {
+	return r.inspect(ctx, name)
+}
+
+func pollingBoard(t *testing.T, rt boardRuntime, names ...string) (*taskBoardPage, func(func()), func()) {
+	t.Helper()
+	s := &taskboard.Service{Store: taskboard.Store{Root: filepath.Join(t.TempDir(), "private")}, Runtime: rt}
+	for _, name := range names {
+		root := t.TempDir()
+		task, err := s.Store.Create(taskboard.Spec{Project: root, Title: name, Agent: "shell", Prompt: "test"}, taskboard.Repository{Root: root, Head: strings.Repeat("a", 40)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.Store.Update(task.ID, func(v *taskboard.Task) error {
+			v.State = "running"
+			v.Attempts = []taskboard.Attempt{{Name: name, Number: 1, State: "running"}}
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	d, update, _ := runDesktop(t)
+	var b *taskBoardPage
+	update(func() {
+		b = newTaskBoardPage(d.app, s, func() {})
+		d.app.SetRoot(b.pages, true).SetFocus(b.table)
+	})
+	wait := func() {
+		t.Helper()
+		deadline := time.Now().Add(5 * time.Second)
+		for {
+			var ready bool
+			update(func() { ready = b.autoCancel == nil && !b.busy })
+			if ready {
+				return
+			}
+			if time.Now().After(deadline) {
+				t.Fatal("task poll did not finish")
+			}
+			time.Sleep(time.Millisecond)
+		}
+	}
+	return b, update, wait
+}
+
+func TestBoardPollDoesNotBlockNavigationOrStealFocus(t *testing.T) {
+	started, release := make(chan struct{}), make(chan struct{})
+	rt := boardRuntime{inspect: func(ctx context.Context, _ string) (taskboard.RuntimeState, error) {
+		close(started)
+		select {
+		case <-release:
+			return taskboard.RuntimeState{}, os.ErrPermission
+		case <-ctx.Done():
+			return taskboard.RuntimeState{}, ctx.Err()
+		}
+	}}
+	b, update, wait := pollingBoard(t, rt, "busy")
+	update(func() { b.poll(t.Context()) })
+	select {
+	case <-started:
+	case <-time.After(5 * time.Second):
+		t.Fatal("poll did not inspect")
+	}
+	update(func() {
+		b.poll(t.Context()) // repeated tick must not queue another pass
+		b.table.GetInputCapture()(tcell.NewEventKey(tcell.KeyRune, 'n', 0))
+	})
+	close(release)
+	wait()
+	update(func() {
+		if page, _ := b.pages.GetFrontPage(); page != "create" {
+			t.Errorf("background task replaced new-task form with %q", page)
+		}
+	})
+}
+
+func TestBoardManualWorkPreemptsPollAndDiscardsItsError(t *testing.T) {
+	started := make(chan struct{})
+	rt := boardRuntime{inspect: func(ctx context.Context, _ string) (taskboard.RuntimeState, error) {
+		close(started)
+		<-ctx.Done()
+		return taskboard.RuntimeState{}, ctx.Err()
+	}}
+	b, update, wait := pollingBoard(t, rt, "busy")
+	update(func() { b.poll(t.Context()) })
+	select {
+	case <-started:
+	case <-time.After(5 * time.Second):
+		t.Fatal("poll did not inspect")
+	}
+	ran := false
+	update(func() {
+		b.workResult(func(context.Context) (func(), error) {
+			return func() { ran = true }, nil
+		})
+	})
+	wait()
+	update(func() {
+		if page, _ := b.pages.GetFrontPage(); page != "board" || !ran || b.autoError {
+			t.Error("manual work lost or interrupted", page, ran, b.footer.GetText(true))
+		}
+	})
+}
+
+func TestBoardPollReportsFailureAndContinuesWithOtherTasks(t *testing.T) {
+	rt := boardRuntime{inspect: func(_ context.Context, name string) (taskboard.RuntimeState, error) {
+		if name == "unavailable" {
+			return taskboard.RuntimeState{}, os.ErrPermission
+		}
+		return taskboard.RuntimeState{}, nil
+	}}
+	b, update, wait := pollingBoard(t, rt, "unavailable", "missing")
+	update(func() {
+		b.table.Select(2, 0)
+		b.poll(t.Context())
+	})
+	wait()
+	update(func() {
+		page, _ := b.pages.GetFrontPage()
+		row, _ := b.table.GetSelection()
+		if page != "board" || row != 2 || b.tasks[1].State != "missing" || !strings.Contains(b.footer.GetText(true), os.ErrPermission.Error()) {
+			t.Error("background failure blocked board or other tasks", page, row, b.tasks[1].State, b.footer.GetText(true))
+		}
+	})
+}
