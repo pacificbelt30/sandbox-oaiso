@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/pacificbelt30/codex-dock/internal/strictjson"
 	"github.com/pacificbelt30/codex-dock/pkg/cxd/credentialstore"
 	"github.com/pacificbelt30/codex-dock/pkg/cxd/identity"
 )
@@ -37,6 +38,7 @@ type RemoteProxy struct {
 	tokenUsagePolicy    bool
 	sessionControl      bool
 	backgroundApprovals bool
+	scopedStatus        bool
 	httpClient          *http.Client
 	adminSecretHeader   string
 }
@@ -88,6 +90,7 @@ func NewRemoteProxyContext(ctx context.Context, adminURL, containerURL, adminSec
 	r.tokenUsagePolicy = mode["token_usage_policy"]
 	r.sessionControl = mode["session_control"]
 	r.backgroundApprovals = r.sessionControl && mode["background_approvals"] && r.adminSecret != ""
+	r.scopedStatus = mode["scoped_status"]
 	return r, nil
 }
 
@@ -240,7 +243,7 @@ func (r *RemoteProxy) fetchMode(ctx context.Context) (map[string]bool, error) {
 		return nil, modeHTTPError(resp.StatusCode)
 	}
 	var out map[string]bool
-	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
+	if err := strictjson.Decode(resp.Body, 4<<10, &out); err != nil {
 		return nil, err
 	}
 	if out["independent_profile"] {

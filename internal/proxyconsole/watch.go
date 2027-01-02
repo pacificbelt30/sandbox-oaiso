@@ -28,20 +28,22 @@ func (c *eventCursor) read(s authproxy.ProxyStatus, name string, limit int) (Rep
 	if err != nil {
 		return r, false, err
 	}
-	events := s.Monitor.Events
+	var first, last uint64
+	if w := s.Monitor.Window; w != nil {
+		first, last = w.First, w.Last
+	} else if events := s.Monitor.Events; len(events) > 0 {
+		first, last = events[0].Sequence, events[len(events)-1].Sequence
+	}
 	r.Restarted = restarted
-	if following && len(events) > 0 {
-		if first := events[0].Sequence; first > c.sequence+1 {
+	if following {
+		if first > c.sequence && first-c.sequence > 1 {
 			r.Missed = first - c.sequence - 1
 		}
 		for len(r.Events) > 0 && r.Events[0].Sequence <= c.sequence {
 			r.Events = r.Events[1:]
 		}
 	}
-	c.seen, c.started, c.sequence = true, s.StartedAt, 0
-	if len(events) > 0 {
-		c.sequence = events[len(events)-1].Sequence
-	}
+	c.seen, c.started, c.sequence = true, s.StartedAt, last
 	return r, !following || r.Missed != 0 || len(r.Events) != 0, nil
 }
 
@@ -54,7 +56,12 @@ type Query struct {
 func (q Query) Run(ctx context.Context, client authproxy.ConsoleService, out io.Writer) error {
 	var cursor eventCursor
 	for {
-		s, err := client.ProxyStatus(ctx)
+		request := authproxy.StatusQuery{View: q.View, Worker: q.Worker}
+		if q.View == Events {
+			request.Limit = q.Limit
+			request.StartedAt, request.After = cursor.started, cursor.sequence
+		}
+		s, err := authproxy.ReadStatus(ctx, client, request)
 		if err != nil {
 			return err
 		}

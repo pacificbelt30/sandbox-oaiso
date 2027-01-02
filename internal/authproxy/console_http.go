@@ -26,6 +26,21 @@ func (p *Proxy) handleAdminStatus(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusMethodNotAllowed)
 		return
 	}
+	if r.URL.RawQuery != "" {
+		q, valid := parseStatusQuery(r.URL.RawQuery)
+		if !valid || r.Header.Get(consoleVersionHeader) != "2" {
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		status, err := p.readStatus(r.Context(), q)
+		if err != nil {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(scopedStatus{Query: q, Status: status})
+		return
+	}
 	status, err := p.ProxyStatus(r.Context())
 	if err != nil {
 		w.WriteHeader(http.StatusServiceUnavailable)

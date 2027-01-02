@@ -143,3 +143,24 @@ func TestMonitorWatchStopsAndInteractiveViewsStayReadOnly(t *testing.T) {
 		t.Fatal("monitor submitted a session operation")
 	}
 }
+
+func TestEventCursorAdvancesOnEmptyScopedWindows(t *testing.T) {
+	s := authproxy.ProxyStatus{StartedAt: time.Now().UTC(), Monitor: &authproxy.Monitor{}}
+	var cursor eventCursor
+	check := func(first, last uint64, events []authproxy.ConsoleEvent, emit, restarted bool, missed uint64) {
+		t.Helper()
+		s.Monitor.Window = &authproxy.EventWindow{First: first, Last: last}
+		s.Monitor.Events = events
+		report, ok, err := cursor.read(s, "a", 1)
+		if err != nil || ok != emit || report.Restarted != restarted || report.Missed != missed || cursor.sequence != last || len(report.Events) != len(events) {
+			t.Fatal(report, ok, err, cursor)
+		}
+	}
+	check(1, 5, []authproxy.ConsoleEvent{{Container: "a", Sequence: 1}}, true, false, 0)
+	check(1, 7, nil, false, false, 0)
+	check(8, 263, nil, false, false, 0)
+	check(266, 521, nil, true, false, 2)
+	check(268, 523, []authproxy.ConsoleEvent{{Container: "a", Sequence: 522}, {Container: "a", Sequence: 523}}, true, false, 0)
+	s.StartedAt = s.StartedAt.Add(time.Hour)
+	check(0, 0, nil, true, true, 0)
+}

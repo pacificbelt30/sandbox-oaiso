@@ -9,7 +9,9 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -139,27 +141,54 @@ func (s Store) change(fn func(*boardFile) error) error {
 			}
 			return json.Marshal(b)
 		})
-		if e == nil || !strings.Contains(e.Error(), "changed; reload") {
+		if !errors.Is(e, privatefile.ErrChanged) {
 			return e
 		}
 	}
 	return fmt.Errorf("task board is busy; retry")
 }
+
+// Keep an independent copy for change detection, including exit codes a
+// transform can edit through a pointer.
+func (t Task) clone() Task {
+	t.Attempts = slices.Clone(t.Attempts)
+	for i := range t.Attempts {
+		a := &t.Attempts[i]
+		if a.ExitCode != nil {
+			a.ExitCode = new(*a.ExitCode)
+		}
+		if a.TestExit != nil {
+			a.TestExit = new(*a.TestExit)
+		}
+	}
+	return t
+}
+
 func (s Store) Update(id string, fn func(*Task) error) (Task, error) {
 	var out Task
+	unchanged := errors.New("task unchanged")
 	e := s.change(func(b *boardFile) error {
 		for i := range b.Tasks {
 			if b.Tasks[i].ID == id {
-				if e := fn(&b.Tasks[i]); e != nil {
+				// Compare just this record under the revision lock.
+				candidate := b.Tasks[i].clone()
+				if e := fn(&candidate); e != nil {
 					return e
 				}
-				b.Tasks[i].Updated = time.Now().UTC()
-				out = b.Tasks[i]
+				out = candidate
+				if reflect.DeepEqual(out, b.Tasks[i]) {
+					return unchanged // abort before marshal, staging and fsync
+				}
+				out.Updated = time.Now().UTC()
+				b.Tasks[i] = out
 				return nil
 			}
 		}
 		return fmt.Errorf("task not found")
 	})
+	if e == unchanged {
+		return out, nil
+	}
 	return out, e
 }
 func validText(s string, max int, multiline bool) bool {

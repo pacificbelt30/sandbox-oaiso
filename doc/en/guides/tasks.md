@@ -38,7 +38,9 @@ Press `T` in the `oaiso ui` worker dashboard to open the same board.
 | `Tab` | Switch between task list and details |
 | `Q` / `Esc` | Return from the board; Esc cancels an input form without saving |
 
-- Unfinished/unknown attempts refresh every three seconds while the board is open. Queued tasks require `R`; closing the TUI does not schedule background launches. Already launched workers continue running.
+- While the task list is visible, the TUI checks attempts and tests that are launching, running or in an unknown state every three seconds. It also checks attempts waiting for approval. Press `R` to start a queued task. Closing the TUI stops polling and leaves running workers active.
+- **Unreleased (main)**. You can navigate during automatic checks. Manual actions take priority. The footer shows automatic sync errors. Press `G` to recheck all tasks that have an attempt.
+- **Unreleased (main)**. The TUI and `oaiso task sync` save `board.json` only when a record changes. The `updated` field tracks the last change to the task. Changes to an exit code or a test result alone also trigger a save.
 - `review` means the agent exited with code zero, not that the result is correct or tests passed.
 - An unreachable node produces a synchronization error. It is not interpreted as a missing VM or permission to launch duplicates.
 - Reconciling a completed process runs normal stop finalization to revoke its token and release Kata capacity. Worker storage and worktrees remain available and are not automatically deleted.
@@ -54,6 +56,7 @@ Press `T` in the `oaiso ui` worker dashboard to open the same board.
 Adoption creates only a new branch and commit. It preserves the current checkout, index and uncommitted edits, and never pushes. Changes to the reviewed worktree or base branch require a new review. Conflicts stop adoption without an automatic merge.
 
 - Changes committed by the agent and untracked regular files are included relative to the recorded base. Ignored files are omitted.
+- **Unreleased (main)**. Review checks eligible paths, then reads patches in separate batches for tracked and untracked files. A temporary index for untracked files preserves your staged changes.
 - New/deleted/binary files and mode changes require whole-file selection. Symlink and submodule changes are rejected.
 - Known credential paths such as `.env*`, `.ssh`, `.codex`, authentication JSON and private-key filenames are excluded. Arbitrary secrets embedded in source are not detected reliably; review content before adoption.
 - Test results refer to the complete snapshot at test start. Later changes display `stale`. Passing tests for the full task do not establish that a selected subset of hunks passes.

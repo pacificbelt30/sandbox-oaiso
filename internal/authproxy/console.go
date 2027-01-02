@@ -158,10 +158,26 @@ func (rec *tokenRecord) session(now time.Time, mtls bool) Session {
 }
 
 func (p *Proxy) ProxyStatus(ctx context.Context) (ProxyStatus, error) {
+	return p.readStatus(ctx, StatusQuery{})
+}
+
+func (p *Proxy) readStatus(ctx context.Context, q StatusQuery) (ProxyStatus, error) {
 	if err := ctx.Err(); err != nil {
 		return ProxyStatus{}, err
 	}
 	p.mu.RLock()
+	if q.View == ViewEvents {
+		p.monitor.mu.Lock()
+		s := ProxyStatus{StartedAt: p.startedAt, ObservedAt: time.Now().UTC(), Profile: p.cfg.ProfileName,
+			Sessions: []Session{}, Monitor: p.monitor.eventsLocked(q, p.startedAt)}
+		p.monitor.mu.Unlock()
+		p.mu.RUnlock()
+		return s, nil
+	}
+	count := len(p.tokens)
+	if q.Worker != "" {
+		count = 1
+	}
 	s := ProxyStatus{
 		Version: buildinfo.Version, StartedAt: p.startedAt,
 		Source: "host", Profile: p.cfg.ProfileName, Revoked: p.caseRevoked,
@@ -169,7 +185,7 @@ func (p *Proxy) ProxyStatus(ctx context.Context) (ProxyStatus, error) {
 		AllowedModels: slices.Clone(p.cfg.AllowedModels), BrokerRoutes: len(p.cfg.CredentialRoutes),
 		UsageLedger: p.usageLedger != nil, Audit: p.auditJournal() != nil,
 		UpstreamProxy: p.upstreamProxy != nil, BlockPrivate: p.cfg.BlockPrivate,
-		NetworkResources: p.cfg.NetworkResources, Sessions: make([]Session, 0, len(p.tokens)),
+		NetworkResources: p.cfg.NetworkResources, Sessions: make([]Session, 0, count),
 	}
 	switch {
 	case s.Profile != "":
@@ -199,19 +215,35 @@ func (p *Proxy) ProxyStatus(ctx context.Context) (ProxyStatus, error) {
 	p.monitor.mu.Lock()
 	now := time.Now()
 	s.ObservedAt = now.UTC()
-	s.Monitor = p.monitor.snapshotLocked()
-	for _, rec := range p.tokens {
-		if now.Before(rec.ExpiresAt) {
+	s.Monitor = p.monitor.snapshotLocked(q)
+	add := func(rec *tokenRecord) {
+		if rec != nil && now.Before(rec.ExpiresAt) {
 			s.Sessions = append(s.Sessions, rec.session(now, s.WorkerMTLS))
-			if rec.UsagePolicy != nil || rec.ModelPolicy != nil {
+			if q.View != ViewTraffic && (rec.UsagePolicy != nil || rec.ModelPolicy != nil) {
 				policies[rec.ContainerName] = checks{rec.usageKey, rec.ModelPolicy}
 			}
+		}
+	}
+	if q.Worker != "" {
+		add(p.tokens[q.Worker])
+	} else {
+		for _, rec := range p.tokens {
+			add(rec)
 		}
 	}
 	p.monitor.mu.Unlock()
 	p.mu.RUnlock()
 	slices.SortFunc(s.Sessions, func(a, b Session) int { return strings.Compare(a.Container, b.Container) })
+	if q.View == ViewTraffic && q.Worker != "" {
+		s.Monitor.Traffic = Traffic{}
+		s.Monitor.Flights = slices.DeleteFunc(s.Monitor.Flights, func(f Flight) bool {
+			return len(s.Sessions) == 0 || f.Container != q.Worker || !f.SessionIssuedAt.Equal(s.Sessions[0].IssuedAt)
+		})
+	}
 	sortFlights(s.Monitor.Flights)
+	if q.View == ViewTraffic {
+		return s, nil
+	}
 	s.checkProviders(now)
 	s.Monitor.anonymousFailures(now)
 	for _, session := range s.Sessions {
@@ -224,6 +256,31 @@ func (p *Proxy) ProxyStatus(ctx context.Context) (ProxyStatus, error) {
 		s.Monitor.checkSession(now, session, s.WorkerMTLS, budget)
 	}
 	s.Monitor.sortFindings()
+	switch q.View {
+	case ViewSummary:
+		s.Monitor.Events = nil
+		for i := range s.Sessions {
+			s.Sessions[i].Traffic = nil
+		}
+	case ViewDiagnose, ViewAlerts:
+		m := s.Monitor
+		m.Events = nil
+		m.Traffic = Traffic{}
+		if q.Worker == "" {
+			s.Sessions = []Session{}
+		} else {
+			provider := ""
+			if len(s.Sessions) > 0 {
+				provider = s.Sessions[0].Provider
+				s.Sessions[0] = Session{Container: q.Worker, Provider: provider}
+			}
+			m.Alerts = FilterFindings(m.Alerts, q.Worker, provider)
+			m.Diagnostics = FilterFindings(m.Diagnostics, q.Worker, provider)
+		}
+		if q.View == ViewAlerts {
+			m.Diagnostics = nil
+		}
+	}
 	return s, nil
 }
 

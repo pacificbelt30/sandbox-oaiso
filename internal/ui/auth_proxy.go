@@ -3,6 +3,7 @@ package ui
 import (
 	"context"
 	"fmt"
+	"sync/atomic"
 
 	"github.com/gdamore/tcell/v2"
 	"github.com/pacificbelt30/codex-dock/internal/authproxy"
@@ -33,6 +34,7 @@ type authProxyPanel struct {
 	back    func()
 	message string
 	monitor *authMonitor
+	query   atomic.Pointer[authproxy.StatusQuery]
 }
 
 func (d *sandboxDesktop) openAuthProxy(connect proxyconsole.Connect, preferred string) {
@@ -51,17 +53,29 @@ func (d *sandboxDesktop) openAuthProxy(connect proxyconsole.Connect, preferred s
 		client authproxy.ConsoleService
 		status authproxy.ProxyStatus
 	}
+	// The refresh loop serializes load and apply. Keep the exact request
+	// (including the filter) so a slow result cannot replace another view.
+	var request *authproxy.StatusQuery
 	load := func(ctx context.Context) (snapshot, error) {
+		request = panel.query.Load()
+		q := authproxy.StatusQuery{View: authproxy.ViewSummary}
+		if request != nil {
+			q = *request
+		}
 		client, err := connect(ctx)
 		if err != nil {
 			return snapshot{}, err
 		}
-		status, err := client.ProxyStatus(ctx)
+		status, err := authproxy.ReadStatus(ctx, client, q)
 		return snapshot{client, status}, err
 	}
 	apply := func(result snapshot, err error) {
 		d.app.QueueUpdateDraw(func() {
-			if ctx.Err() != nil {
+			if ctx.Err() != nil || request != panel.query.Load() {
+				return
+			}
+			if request != nil {
+				panel.renderMonitor(result.status, err)
 				return
 			}
 			panel.client = result.client
@@ -111,7 +125,7 @@ func (p *authProxyPanel) update(s authproxy.ProxyStatus, preferred string, err e
 	}
 	p.status = s
 	if p.monitor != nil {
-		defer p.renderMonitor()
+		defer p.renderMonitor(s, err)
 	}
 	p.list.Clear()
 	if err != nil {

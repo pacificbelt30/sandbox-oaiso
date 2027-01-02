@@ -46,6 +46,7 @@ type desktopBackend struct {
 	ApplyDue     func(context.Context, time.Time, []sandbox.ReapAction) ([]sandbox.ReapAction, error)
 	Artifacts    sandboxux.ArtifactBackend
 	Changes      func(context.Context, string) (string, error)
+	ManagedDiff  func(context.Context, string) (string, error)
 	Workspaces   sandboxux.WorkspaceService
 	ManagedInfo  func(context.Context, string) (*managedworkspace.Info, error)
 	ManagedUsage func(context.Context, string) (string, error)
@@ -91,14 +92,7 @@ func managerDesktop(cfg sandbox.ManagerConfig, m *sandbox.Manager, launcher sand
 			}
 		}
 		return sandboxux.CompareWorkspace(ctx, m, id, base)
-	}, Jobs: m, Launcher: launcher, Workspaces: engine.WorkspaceClient{Socket: socket}, ManagedInfo: m.ManagedWorkspaceInfo, ManagedUsage: m.ManagedWorkspaceUsage, Files: sandboxux.Files{Guest: m}, Lifecycle: m.InspectLifecycle, Usage: m.RootFSUsage, Reap: m.ReapWorkers, ApplyDue: m.ApplyReapActions, Artifacts: m, Changes: func(ctx context.Context, id string) (string, error) {
-		info, err := m.ManagedWorkspaceInfo(ctx, id)
-		if err != nil {
-			return "", err
-		}
-		if info != nil {
-			return m.ManagedWorkspaceChanges(ctx, id)
-		}
+	}, Jobs: m, Launcher: launcher, Workspaces: engine.WorkspaceClient{Socket: socket}, ManagedInfo: m.ManagedWorkspaceInfo, ManagedUsage: m.ManagedWorkspaceUsage, Files: sandboxux.Files{Guest: m}, Lifecycle: m.InspectLifecycle, Usage: m.RootFSUsage, Reap: m.ReapWorkers, ApplyDue: m.ApplyReapActions, Artifacts: m, ManagedDiff: m.ManagedWorkspaceChanges, Changes: func(ctx context.Context, id string) (string, error) {
 		return sandboxux.WorkspaceChanges(ctx, m, id)
 	}, Profiles: m.ResourceProfiles, Storage: func(ctx context.Context) (storageinfo.Status, error) { return engine.StorageStatus(ctx, socket) }, Preview: func(ctx context.Context, id string, port int, lifetime time.Duration) (desktopPreview, error) {
 		p, e := m.Preview(ctx, id, port, lifetime)

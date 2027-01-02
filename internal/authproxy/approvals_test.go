@@ -122,6 +122,15 @@ func TestApprovalBoundaryAndConcurrentDecision(t *testing.T) {
 	if bytes.Contains(encoded, []byte("confidential-action")) || bytes.Contains(encoded, []byte(token)) {
 		t.Fatal("sensitive list data")
 	}
+	// The same admin client can monitor one worker while requests are pending.
+	status, err := ReadStatus(ctx, c, StatusQuery{View: ViewTraffic, Worker: "first"})
+	if err != nil || len(status.Sessions) != 1 || status.Sessions[0].Container != "first" {
+		t.Fatal("worker-scoped status unavailable during approval", err)
+	}
+	statusJSON, err := json.Marshal(status)
+	if err != nil || bytes.Contains(statusJSON, []byte("confidential-action")) || bytes.Contains(statusJSON, []byte(token)) {
+		t.Fatal("sensitive status data", err)
+	}
 	a := waitForApprovals(t, c, "first", 1)[0]
 	b := waitForApprovals(t, c, otherID, 1)[0]
 	if a.ID == b.ID || a.WorkerID != id || b.WorkerID != otherID || a.Worker != "first" || a.Agent != "codex" || a.ExpiresAt.Sub(a.CreatedAt) > 90*time.Second {

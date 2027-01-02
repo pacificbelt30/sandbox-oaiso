@@ -127,6 +127,7 @@ func (p *Proxy) handleAdminMode(w http.ResponseWriter, r *http.Request) {
 	}
 	_ = json.NewEncoder(w).Encode(map[string]bool{
 		"background_approvals": p.SupportsBackgroundApprovals(),
+		"scoped_status":        p.cfg.AdminSecret != "" && p.cfg.AdminListenAddr != "",
 		"session_control":      p.cfg.AdminSecret != "" && p.cfg.AdminListenAddr != "",
 		"worker_token_auth":    true,
 		"worker_mtls":          p.WorkerTransportEnabled(),

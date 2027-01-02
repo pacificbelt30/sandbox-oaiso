@@ -417,7 +417,7 @@ func RunWithSandboxOptions(cfg sandbox.ManagerConfig, configPath, policyPath, po
 		case 't', 'T':
 			if tasks != nil {
 				page := newTaskBoardPage(app, tasks, showMain)
-				page.start(dashboardCtx.Done())
+				page.start(dashboardCtx)
 				pages.AddAndSwitchToPage("tasks", page.pages, true)
 				app.SetFocus(page.table)
 			}

@@ -35,7 +35,8 @@ func BenchmarkTaskStoreUpdate(b *testing.B) {
 			b.ReportAllocs()
 			for b.Loop() {
 				if _, err := store.Update(id, func(task *Task) error {
-					task.State = "queued"
+					// Keep measuring a durable update on every iteration.
+					task.Spec.NoInternet = !task.Spec.NoInternet
 					return nil
 				}); err != nil {
 					b.Fatal(err)

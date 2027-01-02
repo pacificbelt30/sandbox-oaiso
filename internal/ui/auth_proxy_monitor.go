@@ -12,6 +12,8 @@ import (
 type authMonitor struct {
 	text                   *tview.TextView
 	view, selected, filter string
+	events                 []authproxy.ConsoleEvent
+	scroll                 bool
 }
 
 func monitorKey(key rune) string {
@@ -35,19 +37,26 @@ func (p *authProxyPanel) openMonitor(view string) {
 		m.selected = p.status.Sessions[i].Container
 	}
 	back := func() {
+		p.query.Store(nil)
 		p.monitor = nil
 		p.d.pages.RemovePage("auth-monitor")
 		p.d.pages.SwitchToPage("auth-proxy")
 		p.d.app.SetFocus(p.list)
+		p.refresh()
 	}
 	show := func(next string) {
 		m.view = next
-		p.renderMonitor()
-		if next == proxyconsole.Events {
-			m.text.ScrollToEnd()
-		} else {
-			m.text.ScrollToBeginning()
+		m.events = nil
+		m.scroll = next == proxyconsole.Events
+		q := &authproxy.StatusQuery{View: next, Worker: m.filter}
+		if m.scroll {
+			q.Limit = authproxy.EventLimit
 		}
+		p.query.Store(q)
+		m.text.SetBorder(true).SetTitle(" Auth proxy · " + m.view + " ")
+		title := (proxyconsole.Report{View: next, Worker: m.filter}).Title()
+		m.text.SetText(title + " · loading…").ScrollToBeginning()
+		p.refresh()
 	}
 	form := tview.NewForm()
 	for _, item := range []struct{ label, view string }{
@@ -91,21 +100,36 @@ func (p *authProxyPanel) openMonitor(view string) {
 	p.d.app.SetFocus(m.text)
 }
 
-func (p *authProxyPanel) renderMonitor() {
+func (p *authProxyPanel) renderMonitor(s authproxy.ProxyStatus, err error) {
 	m := p.monitor
-	m.text.SetBorder(true).SetTitle(" Auth proxy · " + m.view + " ")
-	if p.message != "" {
-		m.text.SetText("Auth proxy unavailable · R retry\n" + p.message)
+	if err != nil {
+		m.text.SetText("Auth proxy unavailable · R retry\n" + proxyconsole.Text(err.Error()))
 		return
 	}
-	if p.status.ObservedAt.IsZero() {
-		m.text.SetText("Connecting to auth proxy…")
-		return
-	}
-	report, err := proxyconsole.NewReport(p.status, m.view, m.filter, authproxy.EventLimit)
+	report, err := proxyconsole.NewReport(s, m.view, m.filter, authproxy.EventLimit)
 	if err != nil {
 		m.text.SetText(proxyconsole.Text(err.Error()))
 		return
 	}
+	// Keep a bounded rolling view even when the server only sends new
+	// events. The ring advances for other workers too, including when no
+	// events match this filter. A new process starts an independent history.
+	if w := s.Monitor.Window; m.view == proxyconsole.Events && w != nil {
+		next := *p.query.Load()
+		if !next.StartedAt.Equal(s.StartedAt) {
+			m.events = nil
+		}
+		for len(m.events) > 0 && m.events[0].Sequence < w.First {
+			m.events = m.events[1:]
+		}
+		m.events = append(m.events, report.Events...)
+		report.Events = m.events
+		next.StartedAt, next.After = s.StartedAt, w.Last
+		p.query.Store(&next)
+	}
 	m.text.SetText(report.String())
+	if m.scroll {
+		m.text.ScrollToEnd()
+		m.scroll = false
+	}
 }
