@@ -212,6 +212,9 @@ func (g *Guard) nodeInfo(socket string) NodeInfo {
 	if g.temporaryStorage {
 		info.Capabilities = append(info.Capabilities, "bounded-tmpfs-v1")
 	}
+	if g.backgroundApprovals {
+		info.Capabilities = append(info.Capabilities, "background-approvals-v1")
+	}
 	if g.agentState && g.manifest.Assets["mkfs"].Path != "" {
 		info.Capabilities = append(info.Capabilities, "agent-state-disk-v1")
 	}

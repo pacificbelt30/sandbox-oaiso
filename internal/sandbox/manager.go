@@ -255,6 +255,11 @@ func (m *Manager) RunContext(parent context.Context, opts RunOptions) (container
 	if err := m.CheckRuntime(ctx, opts); err != nil {
 		return "", err
 	}
+	if opts.BackgroundTask != "" {
+		if err = m.checkBackgroundTask(ctx, opts); err != nil {
+			return "", err
+		}
+	}
 	if len(storage) > 0 && isolation != RuntimeKata {
 		return "", fmt.Errorf("bounded temporary storage requires Kata isolation")
 	}
@@ -424,6 +429,12 @@ func (m *Manager) RunContext(parent context.Context, opts RunOptions) (container
 		labelIsolation:                   isolation,
 		labelRuntime:                     registration,
 		labelPrefix + "resource-profile": profile.Name,
+	}
+	if opts.BackgroundTask != "" {
+		labels[LabelApprovalAgent] = string(opts.Agent)
+		// Keep reports and dashboards distinct from interactive workers
+		// without persisting the task prompt in labels or snapshots.
+		labels[labelTask] = fmt.Sprintf("(%s background)", opts.Agent)
 	}
 	if opts.ManagedWorkspace != "" {
 		labels[managedworkspace.Label] = opts.ManagedWorkspace
@@ -1062,7 +1073,7 @@ func (m *Manager) InspectContext(ctx context.Context, reference string) (Worker,
 	if v.ContainerJSONBase == nil || v.Config == nil || v.Config.Labels[labelManaged] != "true" {
 		return Worker{}, fmt.Errorf("worker %q is not managed", reference)
 	}
-	w := Worker{ID: v.ID, Name: strings.TrimPrefix(v.Name, "/"), Image: v.Config.Image, Branch: v.Config.Labels[labelBranch], Task: v.Config.Labels[labelTask], AgentPolicy: v.Config.Labels[labelPrefix+"agent-policy"]}
+	w := Worker{BackgroundAgent: v.Config.Labels[LabelApprovalAgent], ID: v.ID, Name: strings.TrimPrefix(v.Name, "/"), Image: v.Config.Image, Branch: v.Config.Labels[labelBranch], Task: v.Config.Labels[labelTask], AgentPolicy: v.Config.Labels[labelPrefix+"agent-policy"]}
 	if v.State != nil {
 		w.Status = v.State.Status
 		if t, err := time.Parse(time.RFC3339Nano, v.State.StartedAt); err == nil && !t.IsZero() {
@@ -1095,13 +1106,14 @@ func (m *Manager) ListContext(ctx context.Context, all bool) ([]Worker, error) {
 			return nil, fmt.Errorf("node returned an instance without an ID or name")
 		}
 		w := Worker{
-			ID:          c.ID,
-			Name:        strings.TrimPrefix(c.Names[0], "/"),
-			Status:      c.State,
-			Image:       c.Image,
-			Branch:      c.Labels[labelBranch],
-			Task:        c.Labels[labelTask],
-			AgentPolicy: c.Labels[labelPrefix+"agent-policy"],
+			BackgroundAgent: c.Labels[LabelApprovalAgent],
+			ID:              c.ID,
+			Name:            strings.TrimPrefix(c.Names[0], "/"),
+			Status:          c.State,
+			Image:           c.Image,
+			Branch:          c.Labels[labelBranch],
+			Task:            c.Labels[labelTask],
+			AgentPolicy:     c.Labels[labelPrefix+"agent-policy"],
 		}
 		if raw, present := c.Labels[engine.WorkerStartedAtLabel]; present {
 			if t, e := time.Parse(time.RFC3339Nano, raw); e == nil && !t.IsZero() {
@@ -1285,6 +1297,9 @@ func (m *Manager) buildEnv(name string, opts RunOptions, installScript string) (
 			}
 			containerProxyURL = workertransport.LocalURL
 			env = append(env, "CODEX_DOCK_WORKER_MTLS=1")
+		}
+		if opts.BackgroundTask != "" {
+			env = append(env, "OAISO_APPROVAL_TASK="+opts.BackgroundTask, "OAISO_APPROVAL_URL="+containerProxyURL, "OAISO_APPROVAL_TOKEN="+token)
 		}
 		wantCodex := (opts.Agent == AgentCodex || opts.Agent == AgentNone) && (opts.TokenIdentity.Provider == "" || opts.TokenIdentity.Provider == "openai")
 		wantClaude := (opts.Agent == AgentClaude || opts.Agent == AgentNone) && (opts.TokenIdentity.Provider == "" || opts.TokenIdentity.Provider == "anthropic")

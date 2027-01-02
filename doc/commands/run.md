@@ -130,8 +130,9 @@ oaiso run --profile-size small --agent codex
 | `--keep` | | `false` | フォアグラウンド実行の終了時にコンテナと専用ネットワークを削除しない（既定では削除し、ネットワークの蓄積を防ぐ） |
 | `--force-recreate-proxy` | | `false` | ホストとAuth Proxyの認証状態が異なる場合、稼働中ワーカーがあってもAuth Proxyを再作成する（既存ワーカーの認証は失効） |
 | `--token-ttl` | | `3600` | Auth Proxy トークンの有効期限（秒） |
-| `--agents-md` | | | `AGENTS.md` ファイルのパス |
+| `--agents-md` | | | `AGENTS.md`のパス。手動承認を使うバックグラウンドのCodexではプロジェクトの`AGENTS.md`を使用 |
 | `--detach` | `-d` | `false` | バックグラウンドで実行（ログを表示しない）。従来の `-D` も利用可能 |
+| `--headless` | | `false` | 1件のタスクを実行。`--detach`と手動確認を併用すると[実行中の承認と拒否](../guides/approvals.md)に対応（未リリース） |
 | `--parallel` | `-P` | `1` | 並列ワーカー数 |
 | `--shell` | `-s` | `false` | `entrypoint.sh` をバイパスした素の（未認証の）シェルを起動（デバッグ用） |
 | `--shell-type` | | `$SHELL` から自動判定、それ以外は `bash` | 対話シェルの種類（[詳細](#--shell-type--シェルの種類の指定)） |
@@ -294,7 +295,7 @@ oaiso run --shell --shell-type zsh
 
 | 値 | Codex CLI フラグ | Claude Code フラグ | 動作 |
 |---|---|---|---|
-| `suggest`（デフォルト） | 承認フラグを追加しない | 承認フラグを追加しない | エージェント自身の既定設定に従う |
+| `suggest`（既定） | 通常は既定動作。手動確認のバックグラウンドタスクは`untrusted` | ポリシーの設定。手動確認のバックグラウンドタスクで未指定なら`manual` | [実行中の承認と拒否](../guides/approvals.md) |
 | `auto-edit` | `--ask-for-approval on-request` | `--permission-mode acceptEdits` | Codexはモデル判断で承認要求、Claudeは編集を自動許可 |
 | `full-auto` | `--ask-for-approval never` | `--dangerously-skip-permissions` | 承認を一切求めない |
 | `danger` | `--dangerously-bypass-approvals-and-sandbox` | `--dangerously-skip-permissions` | エージェントの承認とCodexの内側sandboxを省略。KataのVM隔離・ホスト制約は維持 |
@@ -521,7 +522,9 @@ oaiso run --user 1000:1000
 
 ## 非対話タスク
 
-v0.0.8以降：`--headless`と`--task-file`で1回の依頼を実行できます。承認の既定値は維持されます。[タスクと結果レビュー](../guides/tasks.md)を参照してください。
+v0.0.8以降は`--headless`と`--task-file`で[1回の依頼](../guides/tasks.md)を実行できます。
+
+**未リリース（main）** — `--detach`と手動確認のポリシーを併用したCodex／Claude Codeの要求は`oaiso approval list`または`oaiso approval ui`で確認できます。`--headless`を付けずに`--task`を指定した場合も対象です。[適用範囲と出力](../guides/approvals.md)を参照してください。
 
 ## AI認証なしのサンドボックス
 

@@ -140,10 +140,25 @@ node example.mjs
 - 出力例は`0 hello`。認証情報を`console.log`や起動引数へ渡しません。
 - TypeScriptの数値は安全な整数の範囲で指定します。非有限値・小数・安全範囲外の整数は送信前に拒否し、受信時も丸めた値を返しません。大きな64 bit整数を必要とする場合はGoまたはPythonを使います。
 
+## 実行中の要求に回答する
+
+**未リリース（main）**
+
+[手動確認のタスク](guides/approvals.md)を起動する場合は、`launch`または`create`の`request`に`Agent`（`codex`または`claude`）、`BackgroundTask`（依頼本文）、`ApprovalMode`（例は`suggest`）を指定し、`AgentArgs`は省略します。既存のワーカーへの回答も可能です。接続時に`capabilities.methods`と`proxy_capabilities`の`BackgroundApprovals`を確認します。
+
+| ローカルAPI v1 | Python | TypeScript | 戻り値 |
+|---|---|---|---|
+| `list_approvals` | `list_approvals(worker)` | `listApprovals(worker)` | 未回答の概要。`worker`省略時はプロキシ全体 |
+| `get_approval` | `get_approval(request_id)` | `getApproval(id)` | 対象の`worker_id`、`tool`、`details`と有効期限を含む要求 |
+| `decide_approval` | `decide_approval(request_id, worker_id, decision)` | `decideApproval(id, workerID, decision)` | `id`、`worker_id`、`decision`、`decided_at`を含む受理記録 |
+
+`params.id`は確認した要求の32桁のIDです。API呼び出し自体の通し番号`id`、起動時の`RequestID`とは別の値です。権限を照合してから秘密を含み得る`details`を表示します。人の判断後に完全な`worker_id`と`decision`（`approve`または`deny`）を渡します。`conflict`なら一覧を更新し、`outcome_unknown`なら自動再送せずワーカーを確認します。受理後もツールの成否を別途確認します。
+
 ## 取消・タイムアウト
 
 | 操作 | 取消の意味 |
 |---|---|
+| `decide_approval` | 取消時点で回答が受理済みの可能性があります。再送せず、一覧とワーカーを確認します |
 | `wait` | 待機のみを中断。VMは継続 |
 | `exec` | 実行中のゲストコマンドへ取消を伝える。完了や切断との競合では結果照合が必要 |
 | `create` / `launch` | Go APIの取消・回収処理を呼ぶ。要求IDを照会し、残る資源を回収 |

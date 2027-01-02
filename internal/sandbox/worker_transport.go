@@ -36,6 +36,17 @@ func (m *Manager) restoreWorkerToken(v container.InspectResponse) error {
 	if err = m.authorizeWorkerToken(v); err != nil {
 		return err
 	}
+	if agent := v.Config.Labels[LabelApprovalAgent]; agent != "" {
+		binder, ok := proxy.(authproxy.ApprovalBinder)
+		if !ok || !binder.SupportsBackgroundApprovals() {
+			return fmt.Errorf("cannot restore background approvals on this proxy")
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		if err = binder.BindApprovals(ctx, strings.TrimPrefix(v.Name, "/"), token, v.ID, agent); err != nil {
+			return fmt.Errorf("binding background approvals: %w", err)
+		}
+	}
 	if !secure {
 		return nil
 	}

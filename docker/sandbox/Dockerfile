@@ -48,4 +48,5 @@ USER codex
 WORKDIR /workspace
 
 LABEL io.codex-dock.start-hooks="1"
+LABEL io.oaiso.background-approvals="1"
 ENTRYPOINT ["/entrypoint.sh"]

@@ -29,6 +29,7 @@ Available: **v0.0.8**. Use Kata VMs for development and tests without preparing 
 | List, inspect logs, stop and restart workers | [Worker operations](../../operations.md) (Japanese) |
 | Manage workers in the TUI | [TUI](../commands/ui.md) |
 | Queue tasks and adopt reviewed changes | [Tasks and result review](tasks.md) |
+| Approve or deny a background agent action | [Background approvals](approvals.md) · Unreleased (main) |
 
 ## Prepare the workspace
 

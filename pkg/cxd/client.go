@@ -62,12 +62,7 @@ func Open(ctx context.Context, opts Options) (*Client, error) {
 	if opts.NodeSocket == "" {
 		opts.NodeSocket = engine.Socket()
 	}
-	if opts.ProxyAdminURL == "" {
-		opts.ProxyAdminURL = "http://127.0.0.1:18081"
-	}
-	if opts.ProxyContainerURL == "" {
-		opts.ProxyContainerURL = "http://codex-auth-proxy:18080"
-	}
+	opts.setProxyDefaults()
 	if opts.HTTPProxyURL == "" {
 		opts.HTTPProxyURL = "http://codex-http-proxy:18082"
 	}
@@ -127,13 +122,16 @@ type LaunchRequest struct {
 	CloneDir      string            `json:",omitempty"`
 	// RequestID is a stable, node-wide identifier for this launch attempt.
 	// Reuse it only with exactly the same immutable options.
-	RequestID          string
-	ProjectDir         string
-	Image              string
-	Profile            string
-	Runtime            string
-	Agent              string
-	AgentArgs          []string
+	RequestID  string
+	ProjectDir string
+	Image      string
+	Profile    string
+	Runtime    string
+	Agent      string
+	AgentArgs  []string
+	// BackgroundTask starts a single detached turn with interactive tool
+	// requests via the approval API. Mutually exclusive with AgentArgs.
+	BackgroundTask     string `json:",omitempty"`
 	Model              string
 	ApprovalMode       string
 	Branch             string
@@ -241,6 +239,14 @@ func (c *Client) launch(ctx context.Context, req LaunchRequest, createOnly bool)
 	}
 	if req.ApprovalMode != "" && !sandbox.ValidApprovalMode(sandbox.ApprovalMode(req.ApprovalMode)) {
 		return Worker{}, fmt.Errorf("invalid approval mode %q", req.ApprovalMode)
+	}
+	if req.BackgroundTask != "" {
+		if err := sandbox.ValidateBackgroundTask(sandbox.Agent(req.Agent), sandbox.ApprovalMode(req.ApprovalMode), req.BackgroundTask); err != nil {
+			return Worker{}, err
+		}
+		if len(req.AgentArgs) > 0 || req.Runtime == sandbox.RuntimeRunc {
+			return Worker{}, fmt.Errorf("BackgroundTask requires Kata and cannot be combined with AgentArgs")
+		}
 	}
 	if req.TokenTTL < 0 || req.TokenTTL > time.Duration(math.MaxInt32)*time.Second {
 		return Worker{}, fmt.Errorf("invalid token TTL")
@@ -371,7 +377,7 @@ func (c *Client) launch(ctx context.Context, req LaunchRequest, createOnly bool)
 		Compatibility: req.Compatibility, Filesystem: req.Filesystem, Lifecycle: req.Lifecycle, Environment: req.Environment, CloneDir: req.CloneDir,
 		ProjectDir: req.ProjectDir, Image: req.Image, ResourceProfile: req.Profile, Runtime: req.Runtime,
 		Name: claim.Name, RequestKey: key, RequestFingerprint: fingerprint, AllocationID: kataguard.RequestAllocation(key),
-		Agent: sandbox.Agent(req.Agent), DirectAgent: req.Agent != "", AgentArgs: req.AgentArgs,
+		Agent: sandbox.Agent(req.Agent), DirectAgent: req.Agent != "" && req.BackgroundTask == "", AgentArgs: req.AgentArgs, BackgroundTask: req.BackgroundTask,
 		Model: req.Model, ApprovalMode: sandbox.ApprovalMode(req.ApprovalMode),
 		Branch: req.Branch, UseWorktree: req.UseWorktree, NewBranch: req.NewBranch, ReuseBranchOnRetry: autoBranch && claim.Attempt > 1,
 		ReadOnly: req.ReadOnly, ReadOnlyRootFS: req.ReadOnlyRootFS, NoGitMetadata: req.NoGitMetadata,

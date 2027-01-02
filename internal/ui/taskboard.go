@@ -16,6 +16,7 @@ import (
 )
 
 type taskBoardPage struct {
+	ctx            context.Context
 	app            *tview.Application
 	service        *taskboard.Service
 	pages          *tview.Pages
@@ -38,7 +39,7 @@ func RunTaskBoard(service *taskboard.Service) error {
 	return runTerminal(app)
 }
 func newTaskBoardPage(app *tview.Application, service *taskboard.Service, back func()) *taskBoardPage {
-	b := &taskBoardPage{app: app, service: service, pages: tview.NewPages(), table: tview.NewTable().SetSelectable(true, false).SetFixed(1, 0), detail: tview.NewTextView().SetDynamicColors(false).SetScrollable(true), footer: tview.NewTextView().SetDynamicColors(true), back: back}
+	b := &taskBoardPage{ctx: context.Background(), app: app, service: service, pages: tview.NewPages(), table: tview.NewTable().SetSelectable(true, false).SetFixed(1, 0), detail: tview.NewTextView().SetDynamicColors(false).SetScrollable(true), footer: tview.NewTextView().SetDynamicColors(true), back: back}
 	b.table.SetBorder(true).SetTitle(" Tasks ")
 	b.detail.SetBorder(true).SetTitle(" Task / attempts ")
 	body := tview.NewFlex().SetDirection(tview.FlexRow).AddItem(b.table, 0, 2, true).AddItem(b.detail, 0, 1, false).AddItem(b.footer, 3, 0, false)
@@ -96,6 +97,24 @@ func newTaskBoardPage(app *tview.Application, service *taskboard.Service, back f
 			return e
 		}
 		switch e.Rune() {
+		case '!':
+			a, ok := taskboard.Current(t)
+			if !ok || a.Worker == "" || service.Approvals == nil {
+				b.footer.SetText("This task has no worker to review.")
+				return nil
+			}
+			if b.autoCancel != nil {
+				b.autoCancel()
+			}
+			page := newApprovalPage(b.app, service.Approvals, a.Worker, func() {
+				b.pages.RemovePage("approvals")
+				b.home()
+				b.work(func(ctx context.Context) error { _, err := service.Sync(ctx, t.ID); return err })
+			})
+			b.pages.AddAndSwitchToPage("approvals", page.pages, true)
+			b.app.SetFocus(page.table)
+			page.start(b.ctx)
+			return nil
 		case 'r', 'R':
 			b.work(func(ctx context.Context) error { _, err := service.Run(ctx, t.ID); return err })
 			return nil
@@ -200,7 +219,7 @@ func (b *taskBoardPage) render(list []taskboard.Task) {
 }
 func (b *taskBoardPage) showKeys() {
 	b.autoError = false
-	b.footer.SetText("[yellow]N[-] new  [yellow]R[-] run/retry  [yellow]S[-] stop  [yellow]C[-] connect  [yellow]T[-] test  [yellow]V[-] review  [yellow]G[-] sync  [yellow]Tab[-] details  [yellow]Q/Esc[-] back")
+	b.footer.SetText("[yellow]N[-] new  [yellow]R[-] run/retry  [yellow]S[-] stop  [yellow]C[-] connect  [yellow]T[-] test  [yellow]V[-] review  [yellow]G[-] sync  [yellow]![-] approvals  [yellow]Tab[-] details  [yellow]Q/Esc[-] back")
 }
 func (b *taskBoardPage) home() { b.pages.SwitchToPage("board"); b.app.SetFocus(b.table); b.load() }
 func (b *taskBoardPage) work(fn func(context.Context) error) {
@@ -485,12 +504,14 @@ func (b *taskBoardPage) plan(t taskboard.Task, r taskboard.Review, selection tas
 // Poll only unfinished work. Lifecycle operations remain serialized by Service.
 func (b *taskBoardPage) start(parent context.Context) {
 	ctx, cancel := context.WithCancel(parent)
+	b.ctx = ctx
 	previousBack := b.back
 	b.back = func() {
 		cancel()
 		previousBack()
 	}
 	go func() {
+		defer cancel()
 		ticker := time.NewTicker(3 * time.Second)
 		defer ticker.Stop()
 		for {
@@ -564,5 +585,5 @@ func (b *taskBoardPage) poll(parent context.Context) {
 }
 
 func unfinished(state string) bool {
-	return state == "running" || state == "launching" || state == "unknown"
+	return state == "running" || state == "awaiting_approval" || state == "launching" || state == "unknown"
 }

@@ -8,6 +8,20 @@ assert.ok(binary, 'run scripts/verify-local-sdks.py with the Go fixture');
 const secret = 'fixture-private-secret-must-never-be-serialized';
 const open = () => Client.open({ ProxyAdminSecret: secret }, { binary });
 
+test('review and decide exactly one live request', async t => {
+  const c = await open(); t.after(() => c.close());
+  assert.equal((await c.proxyCapabilities()).BackgroundApprovals, true);
+  assert.deepEqual(await c.listApprovals('elsewhere'), []);
+  const [item] = await c.listApprovals('demo');
+  assert.equal(item.details, undefined);
+  const action = await c.getApproval(item.id);
+  assert.equal(action.details.command, 'echo hello');
+  const receipt = await c.decideApproval(item.id, action.worker_id, 'approve');
+  assert.equal(receipt.decision, 'approve');
+  await assert.rejects(c.decideApproval(item.id, action.worker_id, 'deny'), e => e.code === 'conflict');
+  assert.deepEqual(await c.listApprovals(), []);
+});
+
 test('lifecycle, exact replay, conflict, binary exec and durable cleanup', async t => {
   const c = await open(); t.after(() => c.close());
   assert.equal(c.capabilities.protocol_version, 1);

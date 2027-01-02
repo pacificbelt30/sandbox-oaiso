@@ -35,10 +35,11 @@ func newDashboardViews() dashboardViews {
 }
 
 func dashboardHelp(_ bool) string {
-	return "[yellow]N[-] New  [yellow]J[-] Jobs  [yellow]E[-] Egress  [yellow]I[-] Info  [yellow]/[-] Filter\n[yellow]Enter[-] Logs  [yellow]C[-] Connect  [yellow]?[-] Help  [yellow]Q[-] Quit  [yellow]Y[-] Auth proxy"
+	return "[yellow]N[-] New  [yellow]J[-] Jobs  [yellow]E[-] Egress  [yellow]I[-] Info  [yellow]![-] Approvals\n[yellow]Enter[-] Logs  [yellow]C[-] Connect  [yellow]?[-] Help  [yellow]Q[-] Quit  [yellow]/[-] Filter  [yellow]Y[-] Auth proxy"
 }
 
 type dashboardLayout struct {
+	pending  map[string]int
 	body     *tview.Flex
 	narrow   bool
 	width    int
@@ -83,9 +84,13 @@ func renderDashboard(views dashboardViews, model *instanceux.Model, now time.Tim
 		if worker.StartedAt != nil {
 			uptime = formatDuration(now.Sub(*worker.StartedAt))
 		}
-		values := []string{worker.Name, orDash(worker.Branch), statusIcon(worker.Status) + worker.Status, uptime, orDash(worker.AgentPolicy), truncate(interactiveTask(worker.Task), 34)}
+		status := statusIcon(worker.Status) + worker.Status
+		if n := views.layout.pending[worker.ID]; n > 0 && worker.Status == "running" {
+			status = fmt.Sprintf("! pending (%d)", n)
+		}
+		values := []string{worker.Name, orDash(worker.Branch), status, uptime, orDash(worker.AgentPolicy), truncate(interactiveTask(worker.Task), 34)}
 		if views.layout.narrow {
-			values = []string{worker.Name, statusIcon(worker.Status) + worker.Status, uptime}
+			values = []string{worker.Name, status, uptime}
 		}
 		for col, text := range values {
 			cell := tview.NewTableCell(tview.Escape(text)).SetExpansion(1)
@@ -124,7 +129,15 @@ func renderDashboard(views dashboardViews, model *instanceux.Model, now time.Tim
 	if strings.TrimSpace(model.Query.Raw) != "" {
 		filter = fmt.Sprintf("  filter=%q", model.Query.Raw)
 	}
-	views.header.SetText(fmt.Sprintf("[green]御AgentISOlation (Oaiso)[-]  %d running / %d total  %d shown  sort=%s%s", running, len(model.All), len(model.Visible), model.Sort, tview.Escape(filter)))
+	pending := ""
+	total := 0
+	for _, n := range views.layout.pending {
+		total += n
+	}
+	if total > 0 {
+		pending = fmt.Sprintf("  [yellow]! %d pending[-]", total)
+	}
+	views.header.SetText(fmt.Sprintf("[green]御AgentISOlation (Oaiso)[-]%s  %d running / %d total  %d shown  sort=%s%s", pending, running, len(model.All), len(model.Visible), model.Sort, tview.Escape(filter)))
 }
 
 func renderDetail(view *tview.TextView, worker sandbox.Worker, now time.Time) {
@@ -177,6 +190,7 @@ S       stop the selected running worker
 R       start a stopped worker
 D       delete after confirmation
 E       view shared egress denials and review exact-host grants
+!       pending background approvals for this proxy
 Y       auth proxy status and individual worker sessions
 A       stop every running worker after confirmation
 P / B   proxy / broker settings

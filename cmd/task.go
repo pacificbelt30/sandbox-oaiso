@@ -51,7 +51,7 @@ func taskService() (*taskboard.Service, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &taskboard.Service{Store: store, Runtime: &taskboard.CLIRuntime{PassphraseFD: fd, Executable: executable, GlobalArgs: globals, Store: store, Config: managementConfig()}}, nil
+	return &taskboard.Service{Store: store, Approvals: approvalConnector("", ""), Runtime: &taskboard.CLIRuntime{PassphraseFD: fd, Executable: executable, GlobalArgs: globals, Store: store, Config: managementConfig()}}, nil
 }
 func taskJSON(cmd *cobra.Command, value any) error {
 	encoder := json.NewEncoder(cmd.OutOrStdout())

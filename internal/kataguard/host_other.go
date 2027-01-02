@@ -15,11 +15,12 @@ type Config struct {
 	DNS                                              []string
 }
 type Guard struct {
-	config           Config
-	manifest         Manifest
-	profiles         []ResourceProfile
-	temporaryStorage bool
-	agentState       bool
+	config              Config
+	manifest            Manifest
+	profiles            []ResourceProfile
+	temporaryStorage    bool
+	agentState          bool
+	backgroundApprovals bool
 }
 
 func trustedOwner(info os.FileInfo) bool { return false }

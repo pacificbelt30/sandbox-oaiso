@@ -109,7 +109,7 @@ func (r *CLIRuntime) Inspect(ctx context.Context, name string) (RuntimeState, er
 	if v.Config == nil || v.HostConfig == nil || v.State == nil || v.Config.Labels["codex-dock.managed"] != "true" {
 		return RuntimeState{}, fmt.Errorf("task requires a managed worker")
 	}
-	st := RuntimeState{Found: true, Running: v.State.Running, ID: v.ID, ExitCode: v.State.ExitCode, Image: v.Config.Image}
+	st := RuntimeState{Found: true, BackgroundAgent: v.Config.Labels[sandbox.LabelApprovalAgent] != "", Running: v.State.Running, ID: v.ID, ExitCode: v.State.ExitCode, Image: v.Config.Image}
 	for _, m := range v.HostConfig.Mounts {
 		if m.Target == "/workspace" {
 			st.Workspace = m.Source

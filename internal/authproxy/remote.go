@@ -19,27 +19,28 @@ import (
 
 // RemoteProxy talks to an externally running auth proxy service.
 type RemoteProxy struct {
-	workerMTLS         bool
-	adminURL           string
-	containerURL       string
-	adminSecret        string
-	oauthMode          bool
-	openaiMode         bool
-	anthropicMode      bool
-	anthropicOAuthMode bool
-	identityMode       bool
-	caseProxy          bool
-	profileName        string
-	profileConnection  string
-	credentialBroker   bool
-	modelAuthorization bool
-	modelPolicyActive  bool
-	tokenModelPolicy   bool
-	tokenUsagePolicy   bool
-	sessionControl     bool
-	scopedStatus       bool
-	httpClient         *http.Client
-	adminSecretHeader  string
+	workerMTLS          bool
+	adminURL            string
+	containerURL        string
+	adminSecret         string
+	oauthMode           bool
+	openaiMode          bool
+	anthropicMode       bool
+	anthropicOAuthMode  bool
+	identityMode        bool
+	caseProxy           bool
+	profileName         string
+	profileConnection   string
+	credentialBroker    bool
+	modelAuthorization  bool
+	modelPolicyActive   bool
+	tokenModelPolicy    bool
+	tokenUsagePolicy    bool
+	sessionControl      bool
+	backgroundApprovals bool
+	scopedStatus        bool
+	httpClient          *http.Client
+	adminSecretHeader   string
 }
 
 func NewRemoteProxy(adminURL, containerURL, adminSecret string) (*RemoteProxy, error) {
@@ -88,6 +89,7 @@ func NewRemoteProxyContext(ctx context.Context, adminURL, containerURL, adminSec
 	r.tokenModelPolicy = mode["token_model_policy"]
 	r.tokenUsagePolicy = mode["token_usage_policy"]
 	r.sessionControl = mode["session_control"]
+	r.backgroundApprovals = r.sessionControl && mode["background_approvals"] && r.adminSecret != ""
 	r.scopedStatus = mode["scoped_status"]
 	return r, nil
 }

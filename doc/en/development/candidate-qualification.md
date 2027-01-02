@@ -16,6 +16,9 @@
 - Records SHA-256 for capture, binaries, image archive, bundle manifests, acceptance executable/log, plus commit/tracked-patch/script hashes.
 - These are operator diagnostics, not signed provenance.
 
+**Unreleased (main)** — `run` also requires `TestApprovalCLIs` and `TestKataBackgroundApprovals`. For both Codex and Claude Code, check that the tool waits, runs only on approval, remains blocked on denial and rejects duplicate decisions. Build the fixture proxy, guard and worker entrypoint from the same candidate checkout.
+The Kata cases exercise the CLI, TUI, Go API and `api stdio`.
+
 ## Prerequisites
 
 | Asset | Requirement |

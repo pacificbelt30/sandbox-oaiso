@@ -13,6 +13,7 @@ import (
 
 	"github.com/gdamore/tcell/v2"
 	"github.com/pacificbelt30/codex-dock/internal/taskboard"
+	"github.com/pacificbelt30/codex-dock/pkg/cxd/approval"
 	"github.com/rivo/tview"
 )
 
@@ -205,6 +206,40 @@ func pollingBoard(t *testing.T, rt boardRuntime, names ...string) (*taskBoardPag
 		}
 	}
 	return b, update, wait
+}
+
+func TestBoardPollTracksExternalApproval(t *testing.T) {
+	worker := strings.Repeat("b", 64)
+	req := approval.Summary{ID: strings.Repeat("a", 32), WorkerID: worker}
+	pending := &pendingFixture{item: approval.Request{Summary: req}}
+	rt := boardRuntime{inspect: func(context.Context, string) (taskboard.RuntimeState, error) {
+		return taskboard.RuntimeState{Found: true, Running: true, BackgroundAgent: true, ID: worker}, nil
+	}}
+	b, update, wait := pollingBoard(t, rt, "agent")
+	update(func() { b.service.Approvals = pending.connect })
+	poll := func(want string) taskboard.Task {
+		t.Helper()
+		update(func() { b.poll(t.Context()) })
+		wait()
+		var task taskboard.Task
+		update(func() {
+			task = b.tasks[0]
+			if task.State != want || !strings.Contains(b.footer.GetText(true), "! approvals") {
+				t.Errorf("expected %s with approval shortcut, got %s and %q", want, task.State, b.footer.GetText(true))
+			}
+		})
+		return task
+	}
+	first := poll("awaiting_approval")
+	poll("awaiting_approval")
+	stored, err := b.service.Store.Get(first.ID)
+	if err != nil || !stored.Updated.Equal(first.Updated) {
+		t.Fatal("unchanged pending request rewrote the task", err)
+	}
+	if _, err := pending.DecideApproval(t.Context(), approval.Decision{ID: req.ID, WorkerID: worker, Choice: approval.Deny}); err != nil {
+		t.Fatal(err)
+	}
+	poll("running")
 }
 
 func TestBoardPollDoesNotBlockNavigationOrStealFocus(t *testing.T) {

@@ -129,8 +129,9 @@ oaiso run --profile-size small --agent codex
 | `--keep` | | `false` | Keep the container and its per-worker network after a foreground run exits (default: remove them so networks don't accumulate) |
 | `--force-recreate-proxy` | | `false` | Recreate the Auth Proxy when its credential state differs from the host even if workers are running (existing workers lose authentication) |
 | `--token-ttl` | | `3600` | Auth Proxy token TTL in seconds |
-| `--agents-md` | | | Path to `AGENTS.md` file |
+| `--agents-md` | | | Path to `AGENTS.md`. For detached Codex with manual approvals, use the project’s `AGENTS.md` |
 | `--detach` | `-d` | `false` | Run in background (no log output); the old `-D` still works |
+| `--headless` | | `false` | Run one batch task. [Manual background approvals](../guides/approvals.md) with `--detach` (unreleased) |
 | `--parallel` | `-P` | `1` | Number of parallel workers |
 | `--shell` | `-s` | `false` | Start a raw (unauthenticated) shell, bypassing `entrypoint.sh` (debugging) |
 | `--shell-type` | | auto-detected from `$SHELL`, else `bash` | Interactive shell to launch ([details](#--shell-type)) |
@@ -190,7 +191,7 @@ oaiso run --profile-size small --agent codex
 
 | Value | Codex CLI flag | Claude Code flag | Behavior |
 |---|---|---|---|
-| `suggest` (default) | No approval flag | No approval flag | Use the agent's defaults |
+| `suggest` (default) | Agent defaults, `untrusted` for a managed background task | Policy default, `manual` if unset for a managed background task | [Background approvals](../guides/approvals.md) |
 | `auto-edit` | `--ask-for-approval on-request` | `--permission-mode acceptEdits` | Codex decides when to ask; Claude accepts file edits |
 | `full-auto` | `--ask-for-approval never` | `--dangerously-skip-permissions` | Skip agent approval prompts |
 | `danger` | `--dangerously-bypass-approvals-and-sandbox` | `--dangerously-skip-permissions` | Skip agent approvals and Codex's inner sandbox; preserve Kata and host restrictions |
@@ -418,7 +419,9 @@ oaiso run --template mytool
 
 ## Non-interactive tasks
 
-v0.0.8: use `--headless` and `--task-file` for a single batch task, preserving approval defaults. See [tasks and result review](../guides/tasks.md).
+Since v0.0.8, `--headless` and `--task-file` run a single [batch task](../guides/tasks.md).
+
+**Unreleased (main)** — With `--detach` and a manual policy, review Codex or Claude Code requests using `oaiso approval list` or `oaiso approval ui`. This also applies to `--task` without `--headless`. [Scope and output](../guides/approvals.md).
 
 ## Sandbox without AI credentials
 

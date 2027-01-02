@@ -42,6 +42,7 @@
 | Review and recover changes since launch | [Comparison and per-file review](guides/sandbox-ui.md#compare-with-launch-and-review-individual-files) (v0.0.8) |
 | Inspect CPU, memory, quota and stop evidence | [Resource observations](guides/sandbox-ui.md#cpu-memory-and-stop-evidence) (v0.0.8) |
 | Run Codex or Claude Code | [Agents](guides/agents.md), [Claude Code](claude-code.md) |
+| Approve or deny a background agent action | [Background approvals](guides/approvals.md) · Unreleased (main) |
 | Separate product authentication from the host | [Authentication and profiles](guides/authentication.md) |
 | Move from Docker | [Migration](../migration.md) (Japanese) |
 | Understand shared files and ownership | [Workspace](../workspace.md) (Japanese) |

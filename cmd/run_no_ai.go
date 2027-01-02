@@ -16,7 +16,7 @@ func applyNoAIRun(cmd *cobra.Command) error {
 	if !noAIEnabled(cmd) {
 		return nil
 	}
-	if runOpts.Agent != sandbox.AgentNone || runOpts.DirectAgent || runOpts.Task != "" {
+	if runOpts.Agent != sandbox.AgentNone || runOpts.DirectAgent || runOpts.Task != "" || runOpts.BackgroundTask != "" {
 		return fmt.Errorf("--no-ai requires a shell or command; choose --agent shell and omit agent task options")
 	}
 	for _, name := range []string{"max-requests", "max-concurrent", "max-transfer-bytes", "max-observed-tokens"} {

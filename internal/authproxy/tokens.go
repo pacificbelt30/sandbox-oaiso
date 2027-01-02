@@ -29,10 +29,11 @@ type tokenRecord struct {
 	cancel             context.CancelFunc
 	// A console revision is independent of the bearer and changes even when a
 	// retained worker restores the same placeholder. Protected by Proxy.mu.
-	revision string
-	paused   bool
-	resuming bool
-	traffic  Traffic // protected by Proxy.monitor.mu
+	approvalWorker, approvalAgent string
+	revision                      string
+	paused                        bool
+	resuming                      bool
+	traffic                       Traffic // protected by Proxy.monitor.mu
 }
 
 func newTokenRecord(name, token string, ttl int) *tokenRecord {

@@ -13,8 +13,8 @@
 |---|---|
 | OpenAI OpenAPI | POST `/responses`, `/responses/compact`, `/chat/completions`, `/completions`, `/embeddings`, `/moderations`, including referenced types, security and servers |
 | Codex config | Provider selection/definitions, ChatGPT URL and the app/compression/WebSocket flags used by this product |
-| Codex CLI | Root/exec help, including required flags and their signatures/help |
-| Codex app-server | Generated Initialize, ThreadStart, TurnStart and TurnInterrupt schemas |
+| Codex CLI | Root/exec/app-server help, including required flags and their signatures/help |
+| Codex app-server | Generated initialization, login, thread, turn, command/file/permission approval request and reply, patch update and request resolution schemas |
 | OpenAI SDK | Responses request and stream-event declarations |
 | Codex authentication | Fingerprints of upstream OAuth storage and refresh source files |
 | Claude Code CLI | Root/auth-status help, including required flags and their signatures/help |
@@ -64,8 +64,9 @@
 - Descriptions/examples and some ordering differences are ignored.
 - Unproven compatibility is held conservatively.
 
-- App-server, OpenAI SDK and Claude Agent SDK sources are advisory because this product does not directly interpret their public types.
-- Their breaking differences become `review`, rather than claiming a demonstrated runtime failure.
+- **Unreleased (main)** — [Background approvals](guides/approvals.md) require the selected Codex app-server schemas and Claude Code streaming and permission flags.
+- OpenAI SDK and Claude Agent SDK sources are advisory.
+- Breaking differences in advisory sources are recorded as `review`. The CLI and Kata tests check runtime behavior.
 - Coverage is limited to the operations, files and flags selected in the manifest; SDK imports are not recursively scanned.
 
 ## Run locally

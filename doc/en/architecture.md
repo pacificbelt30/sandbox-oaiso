@@ -66,6 +66,17 @@ flowchart LR
 - The auth proxy uses a token-value index to find issuance records, updating it under the same lock as issuance, restore and revocation.
 - See [performance and benchmarks](performance.md) for measurement scope and comparison steps, and the [measurement record](../testing.md#2026-10-21の性能計測) (Japanese) for results.
 
+## Background approvals
+
+**Unreleased (main)**
+
+1. `internal/sandbox` checks the node, guard, image and proxy before launch. After Kata verification and before releasing the worker, it binds the full worker ID and agent to a live auth proxy token. Restart follows the same order.
+2. The guest’s `internal/agentbridge` uses structured stdio with Codex app-server or Claude Code. For each native approval request it posts the action over the authenticated worker route and waits on that connection. It never parses terminal text or injects keystrokes.
+3. CLI, TUI, task management and embedded clients share `pkg/cxd/approval.Service`. The proxy checks the request ID it issued and the full worker ID. Only the first valid answer is mapped back to the originating native request ID.
+4. The proxy checks the connection and lease again before delivery. Withdrawal, expiry and revocation invalidate the request. The task store records only the observed waiting state. The queue keeps no durable copy of the action or replayable answer.
+
+[Operator guide](guides/approvals.md) · [Admin routes](auth-proxy.md) · [Public API](go-api.md)
+
 ## State and recovery
 
 - Stopped containers and snapshots remain in containerd.

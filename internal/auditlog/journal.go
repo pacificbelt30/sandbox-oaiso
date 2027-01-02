@@ -46,7 +46,7 @@ type Report struct {
 
 var reasons = map[string]bool{"requested": true, "completed": true, "failed": true, "canceled": true, "timeout": true, "storage_full": true, "permission_denied": true, "policy_denied": true, "domain_denied": true, "port_denied": true, "default_denied": true, "domain_not_allowed": true, "port_not_allowed": true, "invalid_address": true, "private_address": true, "address_denied": true, "address_not_allowed": true}
 
-var actions = map[string]bool{"create": true, "start": true, "stop": true, "delete": true, "checkpoint": true, "auth_change": true, "permission_change": true, "pause": true, "resume": true, "disconnect": true, "issue": true, "restore": true, "revoke": true, "denial": true}
+var actions = map[string]bool{"create": true, "start": true, "stop": true, "delete": true, "checkpoint": true, "auth_change": true, "permission_change": true, "agent_approve": true, "agent_deny": true, "pause": true, "resume": true, "disconnect": true, "issue": true, "restore": true, "revoke": true, "denial": true}
 
 func Digest(s string) string { h := sha256.Sum256([]byte(s)); return hex.EncodeToString(h[:]) }
 func hash(r Record) string   { r.Hash = ""; b, _ := json.Marshal(r); return Digest(string(b)) }

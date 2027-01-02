@@ -114,6 +114,10 @@ func runKataFixtureProxy() int {
 		return 1
 	}
 	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if os.Getenv("CXD_KATA_APPROVAL_FIXTURE") == "1" {
+			serveApprovalFixture(w, r)
+			return
+		}
 		if isWebSocketRequest(r) {
 			conn, rw, err := w.(http.Hijacker).Hijack()
 			if err != nil {

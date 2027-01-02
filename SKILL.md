@@ -83,12 +83,20 @@ Use the `Service` boundary for management calls.
 - `reverse.go`, `websocket.go`: shared forwarding with a provider-specific injector.
 - `openai.go`, `anthropic.go`: provider credentials and refresh.
 - `tokens.go`, `admin.go`, `restore.go`: leases and management API.
+- `approvals.go`, `approvals_http.go`: pending agent requests bound after verified launch. Expose a worker-only submission route and authenticated admin decisions.
 - `forward.go`, `transport.go`: credential-free general egress.
 - `internal/networkpolicy`: destination rules independent of authentication and engine details.
 
 Preserve HTTP/SSE/WS cancellation on revoke, expiry, replacement, restore and stop.
 Credential-file changes must keep caller UID/GID, private HOME, read-only mounts and CapDrop ALL.
 Use local upstream fixtures for credential injection and rejection tests.
+
+## Change background approvals
+
+- Route CLI, dashboard, task board and SDK decisions through `pkg/cxd/approval.Service`. Use the selected host admin authority. Never give it to a worker.
+- Adapt native requests in `internal/agentbridge`. Preserve exact IDs, tool inputs and scope. Cancel withdrawn or expired requests and reject unsupported prompts. Do not parse terminal text or send keystrokes.
+- Keep sensitive actions out of summaries, audit records and saved task state. Render untrusted detail safely. A receipt only confirms acceptance by the proxy.
+- Test both decisions, stale IDs, lost replies, disconnects and revocation. Check the pinned CLIs and the mTLS path with local fixtures in [isolated Kata](doc/testing.md).
 
 ## Change network behavior
 

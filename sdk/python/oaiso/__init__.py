@@ -9,7 +9,7 @@ import threading
 _VERSION = 1
 _MAX_REQUEST = 1 << 20
 _MAX_RESPONSE = 4 << 20
-_MUTATIONS = frozenset({"create", "launch", "start", "stop", "remove", "remove_request", "quarantine", "exec", "write_file", "start_job", "kill_job", "checkpoint", "remove_checkpoint"})
+_MUTATIONS = frozenset({"decide_approval", "create", "launch", "start", "stop", "remove", "remove_request", "quarantine", "exec", "write_file", "start_job", "kill_job", "checkpoint", "remove_checkpoint"})
 _CODES = frozenset({"invalid_argument", "version_mismatch", "conflict", "cleanup_pending", "outcome_unknown", "request_gone", "in_progress", "capacity", "not_found", "canceled", "deadline_exceeded", "permission_denied", "output_limit", "not_initialized", "busy", "internal", "transport_lost", "protocol_error"})
 
 
@@ -193,6 +193,15 @@ class Client:
 
     def quarantine(self, worker_id, **kwargs):
         return self.call("quarantine", {"worker_id": worker_id}, **kwargs)
+
+    def list_approvals(self, worker="", **kwargs):
+        return self.call("list_approvals", {"worker": worker}, **kwargs)
+
+    def get_approval(self, request_id, **kwargs):
+        return self.call("get_approval", {"id": request_id}, **kwargs)
+
+    def decide_approval(self, request_id, worker_id, decision, **kwargs):
+        return self.call("decide_approval", {"id": request_id, "worker_id": worker_id, "decision": decision}, **kwargs)
 
     def proxy_capabilities(self, **kwargs):
         return self.call("proxy_capabilities", **kwargs)

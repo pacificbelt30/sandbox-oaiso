@@ -948,6 +948,27 @@ CODEX_DOCK_KATA_OWNER_FIXTURE="$owner_fixture/project" make kata-e2e
 - fixtureを指定しない場合も、明示UIDの試験は実行します。
 - `--user dir` の対象は呼出元所有の一時ディレクトリになります。
 
+## バックグラウンド承認の検証
+
+**未リリース（main）**。[操作手順](guides/approvals.md)と[上流候補の確認](development/candidate-qualification.md)を参照してください。
+
+通常ユーザーでソースのルートから実行します。以下は実AIの資格情報を必要としない単体試験です。
+
+```bash
+go test -race ./cmd ./internal/agentbridge ./internal/approvalview ./internal/approvalwire ./internal/authproxy ./internal/sandbox ./internal/taskboard ./internal/ui ./pkg/cxd ./pkg/cxd/localapi \
+  -run 'Approval|BackgroundTask|ManualDetached|ReviewableAction|TestCodexParallel|TestCodexPatch|TestClaudeControl' -count=1
+```
+
+公式CLIによる検証にはDockerfileで固定した両CLIの実行ファイルを別途用意します。次の2つの絶対パスを置き換えます。作業用HOMEと合成APIを使います。Codexのコマンドとファイル変更、Claude Codeのツール使用で`approve`と`deny`の6件すべてが`PASS`であることを確認します。未指定時の`SKIP`は互換性の確認になりません。
+
+```bash
+CXD_TEST_CODEX_BINARY=/opt/oaiso-test/codex \
+CXD_TEST_CLAUDE_BINARY=/opt/oaiso-test/claude \
+go test ./internal/authproxy -run '^TestApprovalCLIs$' -count=1 -v
+```
+
+実Kataでは下記の新規導入・更新・復旧の分離手順に従い、同じソースから作った試験専用の`--network-proxy-image`を渡して`--acceptance-run '^TestKataBackgroundApprovals$'`を指定します。`CODEX_DOCK_KATA_NETWORK_PROXY_IMAGE`を共有プロキシに向けないでください。ワーカー側mTLSと管理用リスナーを分離し、CLI、Go API、`oaiso api stdio`から対象の一致、一覧の非開示、回答前後のファイル、重複回答の拒否と結果を確認します。Codexの回答待ちにワーカーを停止・再起動し、古い要求IDが失効することも確認します。`task run`では`task sync`で`awaiting_approval`から`review`への変化も確認します。擬似端末で`approval ui`、`ui`、`task board`を開き、確認画面の初期選択による取り消しと、ダッシュボードからの明示的な拒否を検証します。実AIの応答やOAuth更新は別の試験です。
+
 ## 実AIとの通信を確認する
 
 - 実APIとの通信は、認証情報と外部APIの利用権限が必要な別試験です。

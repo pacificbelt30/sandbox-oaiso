@@ -273,6 +273,19 @@
       ],
       "type": "object"
     },
+    "APIGetApprovalParams": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "pattern": "^[0-9a-f]{32}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    },
     "APIJobParams": {
       "additionalProperties": false,
       "properties": {
@@ -302,6 +315,16 @@
       "required": [
         "request"
       ],
+      "type": "object"
+    },
+    "APIListApprovalsParams": {
+      "additionalProperties": false,
+      "properties": {
+        "worker": {
+          "type": "string"
+        }
+      },
+      "required": [],
       "type": "object"
     },
     "APIOpenParams": {
@@ -403,6 +426,152 @@
       },
       "required": [
         "worker_id"
+      ],
+      "type": "object"
+    },
+    "ApprovalDecision": {
+      "additionalProperties": false,
+      "properties": {
+        "decision": {
+          "enum": [
+            "approve",
+            "deny"
+          ],
+          "type": "string"
+        },
+        "id": {
+          "pattern": "^[0-9a-f]{32}$",
+          "type": "string"
+        },
+        "worker_id": {
+          "pattern": "^[0-9a-f]{64}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "worker_id",
+        "decision"
+      ],
+      "type": "object"
+    },
+    "ApprovalReceipt": {
+      "additionalProperties": false,
+      "properties": {
+        "decided_at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "decision": {
+          "enum": [
+            "approve",
+            "deny"
+          ],
+          "type": "string"
+        },
+        "id": {
+          "pattern": "^[0-9a-f]{32}$",
+          "type": "string"
+        },
+        "worker_id": {
+          "pattern": "^[0-9a-f]{64}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "worker_id",
+        "decision",
+        "decided_at"
+      ],
+      "type": "object"
+    },
+    "ApprovalRequest": {
+      "additionalProperties": false,
+      "properties": {
+        "agent": {
+          "type": "string"
+        },
+        "created_at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "details": {
+          "additionalProperties": {},
+          "type": "object"
+        },
+        "expires_at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "id": {
+          "pattern": "^[0-9a-f]{32}$",
+          "type": "string"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "tool": {
+          "type": "string"
+        },
+        "worker": {
+          "type": "string"
+        },
+        "worker_id": {
+          "pattern": "^[0-9a-f]{64}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "worker_id",
+        "worker",
+        "agent",
+        "kind",
+        "created_at",
+        "expires_at",
+        "tool",
+        "details"
+      ],
+      "type": "object"
+    },
+    "ApprovalSummary": {
+      "additionalProperties": false,
+      "properties": {
+        "agent": {
+          "type": "string"
+        },
+        "created_at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "expires_at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "id": {
+          "pattern": "^[0-9a-f]{32}$",
+          "type": "string"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "worker": {
+          "type": "string"
+        },
+        "worker_id": {
+          "pattern": "^[0-9a-f]{64}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "worker_id",
+        "worker",
+        "agent",
+        "kind",
+        "created_at",
+        "expires_at"
       ],
       "type": "object"
     },
@@ -807,6 +976,10 @@
         "ApprovalMode": {
           "type": "string"
         },
+        "BackgroundTask": {
+          "type": "string",
+          "x-max-utf8-bytes": 32768
+        },
         "Branch": {
           "type": "string"
         },
@@ -1076,6 +1249,9 @@
         "AnthropicOAuth": {
           "type": "boolean"
         },
+        "BackgroundApprovals": {
+          "type": "boolean"
+        },
         "CaseProxy": {
           "type": "boolean"
         },
@@ -1105,6 +1281,7 @@
         }
       },
       "required": [
+        "BackgroundApprovals",
         "WorkerMTLS",
         "ModelAuthorization",
         "TokenModelPolicy",
@@ -1234,6 +1411,102 @@
               "additionalProperties": false,
               "properties": {},
               "type": "object"
+            },
+            "timeout_ms": {
+              "default": 180000,
+              "maximum": 1200000,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "version": {
+              "const": 1
+            }
+          },
+          "required": [
+            "version",
+            "id",
+            "method",
+            "params"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "id": {
+              "maximum": 9007199254740991,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "method": {
+              "const": "list_approvals"
+            },
+            "params": {
+              "$ref": "#/$defs/APIListApprovalsParams"
+            },
+            "timeout_ms": {
+              "default": 180000,
+              "maximum": 1200000,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "version": {
+              "const": 1
+            }
+          },
+          "required": [
+            "version",
+            "id",
+            "method",
+            "params"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "id": {
+              "maximum": 9007199254740991,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "method": {
+              "const": "get_approval"
+            },
+            "params": {
+              "$ref": "#/$defs/APIGetApprovalParams"
+            },
+            "timeout_ms": {
+              "default": 180000,
+              "maximum": 1200000,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "version": {
+              "const": 1
+            }
+          },
+          "required": [
+            "version",
+            "id",
+            "method",
+            "params"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "id": {
+              "maximum": 9007199254740991,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "method": {
+              "const": "decide_approval"
+            },
+            "params": {
+              "$ref": "#/$defs/ApprovalDecision"
             },
             "timeout_ms": {
               "default": 180000,
@@ -2318,6 +2591,21 @@
             },
             {
               "items": {
+                "$ref": "#/$defs/ApprovalSummary"
+              },
+              "type": [
+                "array",
+                "null"
+              ]
+            },
+            {
+              "$ref": "#/$defs/ApprovalRequest"
+            },
+            {
+              "$ref": "#/$defs/ApprovalReceipt"
+            },
+            {
+              "items": {
                 "$ref": "#/$defs/Profile"
               },
               "type": [
@@ -2598,6 +2886,24 @@
       {
         "cancel": "cancel_call_only",
         "mutation": false,
+        "name": "list_approvals",
+        "retry": "read_only"
+      },
+      {
+        "cancel": "cancel_call_only",
+        "mutation": false,
+        "name": "get_approval",
+        "retry": "read_only"
+      },
+      {
+        "cancel": "reconcile_approvals",
+        "mutation": true,
+        "name": "decide_approval",
+        "retry": "never"
+      },
+      {
+        "cancel": "cancel_call_only",
+        "mutation": false,
         "name": "profiles",
         "retry": "read_only"
       },
@@ -2795,6 +3101,30 @@
         "method": "proxy_capabilities",
         "result": {
           "$ref": "#/$defs/ProxyCapabilities"
+        }
+      },
+      {
+        "method": "list_approvals",
+        "result": {
+          "items": {
+            "$ref": "#/$defs/ApprovalSummary"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        }
+      },
+      {
+        "method": "get_approval",
+        "result": {
+          "$ref": "#/$defs/ApprovalRequest"
+        }
+      },
+      {
+        "method": "decide_approval",
+        "result": {
+          "$ref": "#/$defs/ApprovalReceipt"
         }
       },
       {

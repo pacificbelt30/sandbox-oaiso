@@ -30,7 +30,7 @@ def main():
     parser.add_argument('--cache', type=Path, default=ROOT / '.kata-verification/setup-e2e/cache')
     parser.add_argument('--proxy-image', default='codex-dock-proxy:policy-verification')
     parser.add_argument('--network-proxy-image', default='',
-                        help='Test-only proxy with synthetic upstreams and connection observers for TestKataNetworkRevocation')
+                        help='Test-only proxy with synthetic upstreams and connection observers for network and background approval tests')
     parser.add_argument('--worker-image', default='codex-dock:kata-guard',
                         help='Preloaded worker image matching the current entrypoint and pinned agents')
     parser.add_argument('--setup-python', type=Path,

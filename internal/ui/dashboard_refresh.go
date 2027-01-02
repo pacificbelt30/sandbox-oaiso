@@ -7,6 +7,7 @@ import (
 
 	"github.com/pacificbelt30/codex-dock/internal/sandbox"
 	"github.com/pacificbelt30/codex-dock/internal/storageinfo"
+	"github.com/pacificbelt30/codex-dock/pkg/cxd/approval"
 )
 
 type dashboardSource interface {
@@ -38,6 +39,40 @@ func loadDashboard(ctx context.Context, source dashboardSource) ([]sandbox.Worke
 	close(jobs)
 	group.Wait()
 	return workers, nil
+}
+
+// Probe the operator API only for active agent tasks. Proxy downtime must
+// not prevent listing or stopping workers from the node.
+func pendingByWorker(ctx context.Context, workers []sandbox.Worker, connect approval.Connect) map[string]int {
+	if connect == nil {
+		return nil
+	}
+	active := make(map[string]bool)
+	for _, w := range workers {
+		if w.BackgroundAgent != "" && w.Status == "running" {
+			active[w.ID] = true
+		}
+	}
+	if len(active) == 0 {
+		return nil
+	}
+	lookup, cancel := context.WithTimeout(ctx, time.Second)
+	defer cancel()
+	svc, err := connect(lookup)
+	if err != nil {
+		return nil
+	}
+	list, err := svc.ListApprovals(lookup, "")
+	if err != nil {
+		return nil
+	}
+	counts := make(map[string]int)
+	for _, req := range list {
+		if active[req.WorkerID] {
+			counts[req.WorkerID]++
+		}
+	}
+	return counts
 }
 
 // One reader owns refresh ordering. A single buffered request preserves the

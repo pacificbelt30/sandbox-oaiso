@@ -132,6 +132,31 @@ func main() {
 - The product applies its own host restrictions and authorizes users, cases, and runs.
 - For case credentials and execution identity, see [case-scoped credentials](credential-store.md).
 
+## Answer a running agent
+
+**Unreleased (main)**
+
+[Background approvals](guides/approvals.md) use the same `github.com/pacificbelt30/codex-dock/pkg/cxd/approval` package as the CLI and TUI. `*cxd.Client` implements `approval.Service`. A separate review process can use `cxd.OpenApprovals(ctx, opts, profile)` without node socket access. Provide a trusted `opts.ProxyAdminURL` and `opts.ProxyAdminSecret`. A nonempty `profile` requires a matching active proxy profile.
+
+1. Check `BackgroundApprovals` on the result of `client.ProxyCapabilities(ctx)`. Launch also checks the node, guard and image.
+2. Set `LaunchRequest.Agent` to `"codex"` or `"claude"`, `BackgroundTask` to the task text and `ApprovalMode` to `"suggest"` or `"auto-edit"`. Leave `AgentArgs` empty. With `Create`, requests can appear after `Start`.
+3. Call `svc.ListApprovals(ctx, worker.ID)` for pending summaries. An empty filter covers the entire proxy. Use `svc.GetApproval(ctx, id)` and check the full `WorkerID` against the caller’s authority. Render `Details` as untrusted tool input.
+4. After a person reviews the action and scope, pass the reviewed `Request` and their choice to this example function in a caller importing `context` and `approval`.
+
+```go
+func answer(ctx context.Context, svc approval.Service, reviewed approval.Request, allow bool) (approval.Receipt, error) {
+    choice := approval.Deny
+    if allow {
+        choice = approval.Approve
+    }
+    return svc.DecideApproval(ctx, approval.Decision{
+        ID: reviewed.ID, WorkerID: reviewed.WorkerID, Choice: choice,
+    })
+}
+```
+
+A `Receipt` records acceptance by the proxy. Use `Wait`, output and resulting changes to verify completion. For `errors.Is(err, approval.ErrStale)`, refresh and review any new request separately. For `approval.ErrOutcomeUnknown`, inspect the queue and worker before taking further action. Never retry automatically. The integrating product still owns per-user authorization and business approvals.
+
 ## Retries and recovery
 
 - Make each `RequestID` unique across the node.
@@ -302,7 +327,7 @@ go build -o /var/tmp/oaiso-embedding ./examples/embedding
 - The example removes its request at exit.
 - Use a new RequestID for another completed attempt.
 - After an uncertain response or cleanup failure, use the reported ID with `Request` / `RemoveRequest`.
-- Caller authorization, business state, database adapters, review/approval and Git workflows stay in the host application.
+- Caller authorization, business state, database adapters, result review, business approvals and Git workflows stay in the host application.
 - Reuse the conformance suite above for Credential Store adapters.
 
 - `make kata-api-e2e VERSION=<matching-node-version>` builds and runs this executable with synthetic upstreams in real Kata.

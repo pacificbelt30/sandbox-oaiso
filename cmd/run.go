@@ -106,11 +106,11 @@ func init() {
   Configure the default with "oaiso default codex" or "oaiso default shell".`)
 	f.StringVarP(&runOpts.Task, "task", "t", "", "Initial task prompt for the agent")
 	f.StringVar(&runTaskFile, "task-file", "", "Owner-private UTF-8 task file, or - for stdin (maximum 32 KiB)")
-	f.BoolVar(&runHeadless, "headless", false, "Run a single non-interactive task using the selected agent and host policy")
+	f.BoolVar(&runHeadless, "headless", false, "Run a single task non-interactively (manual decisions with --detach via oaiso approval)")
 	f.StringVarP(&runOpts.ExecCmd, "exec", "e", "", `Run this command instead of an interactive shell. An explicit --agent codex/claude takes priority; the configured default agent does not apply.
   Mutually exclusive with a "-- command..." trailing on the command line (see the "run" command's usage), which is usually easier for multi-word commands since it avoids having to quote the whole thing as one string.`)
 	f.StringVar(&approvalModeFlag, "approval-mode", "suggest", `Agent approval mode.
-  suggest   use the agent CLI's default approval behavior
+  suggest   agent defaults, managed detached tasks use Codex untrusted or Claude manual by default
   auto-edit Codex: --ask-for-approval on-request; Claude: acceptEdits
   full-auto Codex: --ask-for-approval never; Claude: skip permissions
   danger    bypass agent approvals and Codex's inner sandbox
@@ -151,7 +151,7 @@ func init() {
 	f.StringVar(&runPolicyPreset, "policy-preset", "", "Opt-in egress preset: offline, test, dependencies, api")
 	f.StringArrayVar(&runEgressAllow, "egress-allow-domain", nil, "Allow general egress to domain and subdomains; prefix = for exact match (repeatable; per-worker)")
 	f.IntVar(&runOpts.TokenTTL, "token-ttl", 3600, "Token TTL in seconds")
-	f.StringVar(&runOpts.AgentsMD, "agents-md", "", "Path to additional AGENTS.md")
+	f.StringVar(&runOpts.AgentsMD, "agents-md", "", "Path to additional AGENTS.md (unavailable with detached Codex approval requests)")
 	f.StringVar(&proxyAdminURL, "proxy-admin-url", "http://127.0.0.1:18081", "External auth proxy admin URL (host-published admin port)")
 	f.StringVar(&proxyContainerURL, "proxy-container-url", "http://codex-auth-proxy:18080", "Auth proxy URL reachable from worker containers (API reverse routes)")
 	f.StringVar(&httpProxyURL, "http-proxy-url", "http://codex-http-proxy:18082", "General-egress (forward) proxy URL workers use for HTTP(S)_PROXY")
@@ -252,6 +252,9 @@ func runWorker(cmd *cobra.Command, args []string) (result error) {
 		}
 	}
 	image, commandArgs := resolveRunPositionals(args, cmd.ArgsLenAtDash(), cmd.Flags().Changed("image") || cmd.Flags().Changed("template"))
+	if runOpts.BackgroundTask != "" && len(commandArgs) > 0 {
+		return fmt.Errorf("a detached agent task cannot combine with a positional command")
+	}
 	if runHeadless && len(commandArgs) > 0 {
 		return fmt.Errorf("--headless cannot combine with a positional command")
 	}
@@ -893,6 +896,12 @@ func applyRunConfigDefaults(cmd *cobra.Command) {
 	}
 }
 
+func showApprovalHint(opts sandbox.RunOptions) {
+	if opts.BackgroundTask != "" {
+		_, _ = fmt.Fprintln(os.Stderr, "Review pending actions with oaiso approval list or oaiso approval ui.")
+	}
+}
+
 func runSingle(mgr *sandbox.Manager, sigCh <-chan os.Signal) error {
 	opts := runOpts
 	containerID, err := workerapp.Launch(context.Background(), diagnosticRunner{runner: mgr, directory: runObserveDir}, opts)
@@ -906,6 +915,7 @@ func runSingle(mgr *sandbox.Manager, sigCh <-chan os.Signal) error {
 	}
 	if opts.Detach {
 		fmt.Printf("Container started: %s\n", containerID[:12])
+		showApprovalHint(opts)
 		return nil
 	}
 
@@ -973,6 +983,7 @@ func runParallel(mgr *sandbox.Manager, sigCh <-chan os.Signal) error {
 	}
 
 	if opts.Detach {
+		showApprovalHint(opts)
 		return nil
 	}
 

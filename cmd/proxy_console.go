@@ -13,14 +13,19 @@ import (
 
 // Resolve the private file only when opening the console. A different endpoint
 // supplied on the command line must not inherit the configured authority.
-func proxyConsoleConnector(adminURL, file string) proxyconsole.Connect {
-	c, profile := configuredProxyClient(), selectedAuthProfile()
+func operatorSettings(adminURL, file string) proxyClientSettings {
+	c := configuredProxyClient()
 	if adminURL != "" && adminURL != c.adminURL {
 		c.adminURL, c.secret, c.file = adminURL, "", ""
 	}
 	if file != "" {
 		c.secret, c.file = "", file
 	}
+	return c
+}
+
+func proxyConsoleConnector(adminURL, file string) proxyconsole.Connect {
+	c, profile := operatorSettings(adminURL, file), selectedAuthProfile()
 	return func(ctx context.Context) (authproxy.ConsoleService, error) {
 		secret, err := automaticProxyAdminSecret(c.adminURL, c.secret, c.file)
 		if err != nil {

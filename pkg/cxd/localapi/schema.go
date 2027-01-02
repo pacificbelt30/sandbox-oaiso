@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/pacificbelt30/codex-dock/pkg/cxd"
+	"github.com/pacificbelt30/codex-dock/pkg/cxd/approval"
 )
 
 type methodSpec struct {
@@ -26,6 +27,9 @@ func methods() []methodSpec {
 		{"cancel", CancelParams{}, CancelResult{}, false, "never", "cancel_call_only"},
 		{"capabilities", struct{}{}, Capabilities{}, false, "read_only", "cancel_call_only"},
 		{"proxy_capabilities", struct{}{}, cxd.ProxyCapabilities{}, false, "read_only", "cancel_call_only"},
+		{"list_approvals", ListApprovalsParams{}, []approval.Summary{}, false, "read_only", "cancel_call_only"},
+		{"get_approval", GetApprovalParams{}, approval.Request{}, false, "read_only", "cancel_call_only"},
+		{"decide_approval", approval.Decision{}, approval.Receipt{}, true, "never", "reconcile_approvals"},
 		{"profiles", struct{}{}, []cxd.Profile{}, false, "read_only", "cancel_call_only"},
 		{"resource_policies", struct{}{}, []cxd.ResourcePolicy{}, false, "read_only", "cancel_call_only"},
 		{"resource_usage", WorkerParams{}, cxd.ResourceUsage{}, false, "read_only", "cancel_call_only"},
@@ -90,6 +94,7 @@ func Schema() ([]byte, error) {
 	if launch, ok := g.defs["LaunchRequest"].(map[string]any); ok {
 		if props, ok := launch["properties"].(map[string]any); ok {
 			props["RequestID"] = map[string]any{"type": "string", "minLength": 1, "maxLength": 256, "x-max-utf8-bytes": 256}
+			props["BackgroundTask"] = map[string]any{"type": "string", "x-max-utf8-bytes": 32768}
 			props["ProjectDir"] = map[string]any{"type": "string", "pattern": "^/"}
 		}
 	}
@@ -113,6 +118,10 @@ func (g *schemaGenerator) schema(t reflect.Type) any {
 	if t.Kind() == reflect.Pointer {
 		return map[string]any{"anyOf": []any{g.schema(t.Elem()), map[string]any{"type": "null"}}}
 	}
+	if t == reflect.TypeFor[json.RawMessage]() {
+		// The only raw field exposed here is the provider's action details.
+		return map[string]any{"type": "object", "additionalProperties": map[string]any{}}
+	}
 	if t == reflect.TypeFor[time.Time]() {
 		return map[string]any{"type": "string", "format": "date-time"}
 	}
@@ -122,6 +131,10 @@ func (g *schemaGenerator) schema(t reflect.Type) any {
 	switch t.Kind() {
 	case reflect.Struct:
 		name := t.Name()
+		isApproval := t.PkgPath() == reflect.TypeFor[approval.Summary]().PkgPath()
+		if isApproval {
+			name = "Approval" + name
+		}
 		if t.PkgPath() == "github.com/pacificbelt30/codex-dock/internal/diskcheckpoint" {
 			switch name {
 			case "Options":
@@ -144,9 +157,8 @@ func (g *schemaGenerator) schema(t reflect.Type) any {
 		g.defs[name] = nil
 		properties := map[string]any{}
 		required := []string{}
-		for i := 0; i < t.NumField(); i++ {
-			f := t.Field(i)
-			if !f.IsExported() {
+		for _, f := range reflect.VisibleFields(t) {
+			if !f.IsExported() || f.Anonymous {
 				continue
 			}
 			tag := strings.Split(f.Tag.Get("json"), ",")
@@ -158,6 +170,16 @@ func (g *schemaGenerator) schema(t reflect.Type) any {
 				key = f.Name
 			}
 			properties[key] = g.schema(f.Type)
+			if isApproval || name == "APIGetApprovalParams" {
+				switch key {
+				case "id":
+					properties[key] = map[string]any{"type": "string", "pattern": "^[0-9a-f]{32}$"}
+				case "worker_id":
+					properties[key] = map[string]any{"type": "string", "pattern": "^[0-9a-f]{64}$"}
+				case "decision":
+					properties[key] = map[string]any{"type": "string", "enum": []string{approval.Approve, approval.Deny}}
+				}
+			}
 			// DTOs used as input accept Go zero defaults. Responses and resource
 			// policies keep their exact fields, including nullable slices/times.
 			input := slices.Contains([]string{"Options", "LaunchRequest", "Filesystem", "Lifecycle", "Environment", "Compatibility", "Mount", "EgressPolicy", "Identity", "ModelPolicy", "UsagePolicy", "UsageLimits", "TemporaryStorage", "Limits", "CheckpointOptions"}, name)

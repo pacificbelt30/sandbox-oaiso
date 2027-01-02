@@ -6,6 +6,8 @@
 
 Codex / Claude Code の承認、推論、履歴などの既定値をホスト側でまとめて管理できます。ポリシーは `~/.config/codex-dock/agent-policies/config.toml` に `0600` で保存され、リポジトリからは変更できません。
 
+**未リリース（main）** — バックグラウンドタスクで[手動の承認と拒否](approvals.md)を使うには`interactive`を選びます。`approve-for-me`と`autonomous`は自動判断を維持します。`--detach`を指定しても自動承認へ切り替わりません。
+
 ## まず使う
 
 ```bash

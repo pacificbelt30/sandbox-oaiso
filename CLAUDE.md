@@ -53,6 +53,11 @@ Persist deletion intent before removing resources, and retain retry information 
 
 ## Coding conventions
 
+Background requests go through the typed `pkg/cxd/approval.Service` used by the CLI, TUI and API clients.
+Bind each pending request to one verified worker and a live auth proxy lease. Only the authenticated admin
+listener can resolve it. Do not parse terminal output, inject keystrokes, grant permanent permissions,
+persist tool inputs or automatically retry a decision with an unknown outcome.
+
 Keep business logic under `internal/` and commands thin. Do not add global state.
 Use Cobra/Viper for flags and settings, but document only environment overrides actually wired in code.
 Return contextual errors, check type assertions and close HTTP bodies. Use contexts for HTTP requests.
